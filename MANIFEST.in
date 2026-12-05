@@ -1,4 +1,5 @@
 exclude .env
+include THIRD-PARTY-NOTICES.md
 recursive-exclude tests *
 recursive-exclude benchmark *
 recursive-exclude data *

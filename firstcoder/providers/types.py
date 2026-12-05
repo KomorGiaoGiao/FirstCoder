@@ -53,12 +53,16 @@ class ProviderCapabilities:
 class TokenUsage:
     """provider 返回的 token 用量。
 
-    不同 OpenAI-compatible 厂商返回字段可能不完整，所以这里允许局部为空。
+    input_tokens 表示 provider 计费口径中的完整输入量。缓存字段按 provider 能力单独保留；
+    provider 未报告时使用 None，避免把“未知”误报成零命中。
     """
 
     input_tokens: int | None = None
     output_tokens: int | None = None
     total_tokens: int | None = None
+    cache_hit_tokens: int | None = None
+    cache_miss_tokens: int | None = None
+    cache_write_tokens: int | None = None
 
 
 @dataclass(slots=True)
@@ -95,6 +99,7 @@ class ChatMessage:
     name: str | None = None
     tool_call_id: str | None = None
     tool_calls: list[ToolCall] = field(default_factory=list)
+    reasoning_content: str | None = None
 
 
 @dataclass(slots=True)

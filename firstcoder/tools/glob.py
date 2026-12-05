@@ -31,4 +31,4 @@ def create_glob_tool(root: str | Path, *, access: SandboxAccess | None = None) -
         content = "\n".join(matches) if matches else "没有找到匹配路径。"
         return make_text_result("glob", content, matches=matches, truncated=len(all_matches) > max_results)
 
-    return with_read_permission(tool_from_function(glob), reason="匹配路径需要权限检查。")
+    return with_read_permission(tool_from_function(glob, name="Glob"), reason="匹配路径需要权限检查。")

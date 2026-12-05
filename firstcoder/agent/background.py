@@ -43,17 +43,17 @@ BACKGROUND_CONTROL_ARGS = frozenset({RUN_IN_BACKGROUND_ARG, BACKGROUND_LABEL_ARG
 # worktree 隔离），避免后台任务在没有安全边界时改动主工作区或伪造用户交互。
 DEFAULT_BACKGROUND_TOOL_NAMES = frozenset(
     {
-        "ls",
-        "view",
-        "grep",
-        "glob",
+        "ListDir",
+        "Read",
+        "Grep",
+        "Glob",
         "tree",
         "read_multi",
         "git_status",
         "git_diff",
         "git_log",
         "diagnostics",
-        "shell",
+        "Bash",
         "python_exec",
         "fetch",
         "web_search",

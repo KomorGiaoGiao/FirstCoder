@@ -11,7 +11,7 @@ def test_write_review_describes_new_file_without_writing(tmp_path) -> None:
         tmp_path,
         ToolCall(
             id="call_write",
-            name="write",
+            name="Write",
             arguments={"path": "notes/todo.txt", "content": "first\nsecond\n"},
         ),
     )
@@ -33,7 +33,7 @@ def test_edit_review_reports_replacement_without_writing(tmp_path) -> None:
         tmp_path,
         ToolCall(
             id="call_edit",
-            name="edit",
+            name="Edit",
             arguments={"path": "app.py", "old": "'old'", "new": "'new'"},
         ),
     )
@@ -102,7 +102,7 @@ def test_edit_review_rejects_non_unique_replacement(tmp_path) -> None:
         tmp_path,
         ToolCall(
             id="call_edit",
-            name="edit",
+            name="Edit",
             arguments={"path": "app.py", "old": "old", "new": "new"},
         ),
     )
@@ -120,8 +120,8 @@ def test_review_supports_each_direct_mutation_tool_but_not_shell(tmp_path) -> No
 +new
 *** End Patch"""
     calls = [
-        ToolCall(id="write", name="write", arguments={"path": "new.txt", "content": "new\n"}),
-        ToolCall(id="edit", name="edit", arguments={"path": "app.py", "old": "old", "new": "new"}),
+        ToolCall(id="Write", name="Write", arguments={"path": "new.txt", "content": "new\n"}),
+        ToolCall(id="Edit", name="Edit", arguments={"path": "app.py", "old": "old", "new": "new"}),
         ToolCall(id="patch", name="apply_patch", arguments={"patch": patch}),
         ToolCall(id="delete", name="delete", arguments={"path": "app.py"}),
     ]
@@ -129,10 +129,10 @@ def test_review_supports_each_direct_mutation_tool_but_not_shell(tmp_path) -> No
     assert all(build_prewrite_review(tmp_path, call).ok for call in calls)
     shell_review = build_prewrite_review(
         tmp_path,
-        ToolCall(id="shell", name="shell", arguments={"command": "printf changed > app.py"}),
+        ToolCall(id="Bash", name="Bash", arguments={"command": "printf changed > app.py"}),
     )
     assert shell_review.ok is False
-    assert shell_review.error == "工具 shell 不支持写前预览"
+    assert shell_review.error == "工具 Bash 不支持写前预览"
 
 
 def test_apply_patch_review_rejects_repeated_paths(tmp_path) -> None:

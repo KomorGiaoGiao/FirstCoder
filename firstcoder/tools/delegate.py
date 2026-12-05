@@ -67,7 +67,7 @@ def create_delegate_tool(
             **result.to_data(),
         )
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="delegate",
             description=(
@@ -97,7 +97,7 @@ def create_delegate_tool(
                 required=["role", "task"],
             ),
         ),
-        executor=delegate,
+        function=delegate,
     )
 
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.tool_helpers import run_tool
+
 import json
 
 import pytest
@@ -23,7 +25,7 @@ def _seed(tmp_path, content: str, *, session_id: str = "sess_test") -> str:
         message_id="msg_tool",
         kind="tool_result",
         content=content,
-        metadata={"tool_name": "shell"},
+        metadata={"tool_name": "Bash"},
     )
     return ToolResultArchive(tmp_path).store_original(session_id, part).archive_id
 
@@ -36,7 +38,7 @@ def test_schema_and_full_retrieval_are_bounded_and_protected(tmp_path) -> None:
     archive_id = _seed(tmp_path, "abcdefghij")
     tool = _tool(tmp_path, turn=lambda: 9)
 
-    result = tool.executor(archive_id=archive_id, full=True, max_chars=4)
+    result = run_tool(tool, archive_id=archive_id, full=True, max_chars=4)
 
     assert tool.definition.parameters["required"] == ["archive_id"]
     assert tool.definition.parameters["properties"]["max_chars"]["default"] == 6000
@@ -62,7 +64,7 @@ def test_schema_and_full_retrieval_are_bounded_and_protected(tmp_path) -> None:
 def test_query_is_case_insensitive_numbered_and_merges_context_windows(tmp_path) -> None:
     archive_id = _seed(tmp_path, "one\ntwo needle\nthree\nfour\nneedle five\nsix\nseven")
 
-    result = _tool(tmp_path).executor(archive_id=archive_id, query="NEEDLE", max_chars=500)
+    result = run_tool(_tool(tmp_path), archive_id=archive_id, query="NEEDLE", max_chars=500)
 
     assert result.ok is True
     assert result.data["match_count"] == 2
@@ -75,7 +77,7 @@ def test_query_is_case_insensitive_numbered_and_merges_context_windows(tmp_path)
 def test_truncated_query_uses_omission_marker_when_budget_allows(tmp_path) -> None:
     archive_id = _seed(tmp_path, "\n".join(f"line {number} needle" for number in range(30)))
 
-    result = _tool(tmp_path).executor(archive_id=archive_id, query="needle", max_chars=80)
+    result = run_tool(_tool(tmp_path), archive_id=archive_id, query="needle", max_chars=80)
 
     assert result.ok is True
     assert result.data["truncated"] is True
@@ -87,8 +89,8 @@ def test_no_match_and_empty_query_diagnostic_are_bounded(tmp_path) -> None:
     archive_id = _seed(tmp_path, "BEGIN-" + "x" * 500 + "-END")
     tool = _tool(tmp_path)
 
-    no_match = tool.executor(archive_id=archive_id, query="missing", max_chars=8)
-    diagnostic = tool.executor(archive_id=archive_id, query="  ", max_chars=500)
+    no_match = run_tool(tool, archive_id=archive_id, query="missing", max_chars=8)
+    diagnostic = run_tool(tool, archive_id=archive_id, query="  ", max_chars=500)
 
     assert no_match.ok is True
     assert no_match.data["match_count"] == 0
@@ -106,7 +108,7 @@ def test_no_match_and_empty_query_diagnostic_are_bounded(tmp_path) -> None:
     assert "query" in diagnostic.content
     assert "full=true" in diagnostic.content
 
-    arbitrary_cap = tool.executor(archive_id=archive_id, max_chars=200)
+    arbitrary_cap = run_tool(tool, archive_id=archive_id, max_chars=200)
     assert arbitrary_cap.ok is True
     assert len(arbitrary_cap.content) <= 200
     if "Head:" in arbitrary_cap.content:
@@ -127,7 +129,7 @@ def test_no_match_and_empty_query_diagnostic_are_bounded(tmp_path) -> None:
 def test_invalid_arguments_fail_safely(tmp_path, kwargs) -> None:
     archive_id = _seed(tmp_path, "content")
 
-    result = _tool(tmp_path).executor(archive_id=archive_id, **kwargs)
+    result = run_tool(_tool(tmp_path), archive_id=archive_id, **kwargs)
 
     assert result.ok is False
     assert str(tmp_path) not in result.content
@@ -137,13 +139,13 @@ def test_missing_tampered_or_cross_session_archive_fails_without_path(tmp_path) 
     archive_id = _seed(tmp_path, "content")
     other_session = _tool(tmp_path, session_id="other_session")
 
-    cross_session = other_session.executor(archive_id=archive_id)
-    missing = _tool(tmp_path).executor(archive_id="ar_missing")
+    cross_session = run_tool(other_session, archive_id=archive_id)
+    missing = run_tool(_tool(tmp_path), archive_id="ar_missing")
     metadata_path = tmp_path / "archives" / "sess_test" / f"{archive_id}.json"
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     metadata["content_sha256"] = "0" * 64
     metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
-    tampered = _tool(tmp_path).executor(archive_id=archive_id)
+    tampered = run_tool(_tool(tmp_path), archive_id=archive_id)
 
     for result in (cross_session, missing, tampered):
         assert result.ok is False
@@ -228,7 +230,7 @@ def test_forked_session_retrieves_copied_v2_archive_and_keeps_archives_session_l
 
 def test_tool_result_to_part_copies_retrieval_data(tmp_path) -> None:
     archive_id = _seed(tmp_path, "payload")
-    result = _tool(tmp_path, turn=lambda: 11).executor(archive_id=archive_id, full=True)
+    result = run_tool(_tool(tmp_path, turn=lambda: 11), archive_id=archive_id, full=True)
     call = ToolCall(id="call_retrieve", name="retrieve_archive", arguments={"archive_id": archive_id})
 
     part = tool_result_to_part(message_id="msg_result", tool_call=call, result=result)

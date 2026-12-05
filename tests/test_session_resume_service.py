@@ -245,7 +245,7 @@ def test_resume_service_keeps_permission_wrapper_for_project_tools(tmp_path: Pat
     tool_result = result.session.execute_tool_call(
         ToolCall(
             id="call_write",
-            name="write",
+            name="Write",
             arguments={"path": "README.md", "content": "hello"},
         )
     )
@@ -273,7 +273,7 @@ def test_resume_service_restores_pending_permission_confirmation(tmp_path: Path)
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -320,7 +320,7 @@ def test_resume_service_restores_pending_permission_even_after_grant_exists(tmp_
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -358,7 +358,7 @@ def test_resume_service_has_no_pending_review_after_bypass_write(tmp_path: Path)
     original.set_permission_mode(PermissionMode.BYPASS)
     tool_call = ToolCall(
         id="call_write",
-        name="write",
+        name="Write",
         arguments={"path": "README.md", "content": "hello"},
     )
 

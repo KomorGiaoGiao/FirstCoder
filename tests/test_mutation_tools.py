@@ -9,10 +9,18 @@ from firstcoder.tools.edit import create_edit_tool
 from firstcoder.tools.write import create_write_tool
 
 
+def _registry_with_legacy_tools(root, **options):
+    """Exercise retained legacy handler behavior, outside the product tool surface."""
+    registry = create_builtin_registry(root, **options)
+    for tool in [create_apply_patch_tool(root), create_delete_tool(root)]:
+        registry.register(tool)
+    return registry
+
+
 def test_apply_patch_updates_file(tmp_path):
     target = tmp_path / "app.py"
     target.write_text("old\n", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
 
     patch = """*** Begin Patch
 *** Update File: app.py
@@ -34,7 +42,7 @@ def test_apply_patch_updates_file(tmp_path):
 def test_apply_patch_dry_run_does_not_write(tmp_path):
     target = tmp_path / "app.py"
     target.write_text("old\n", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
 
     patch = """*** Begin Patch
 *** Update File: app.py
@@ -53,7 +61,7 @@ def test_apply_patch_dry_run_does_not_write(tmp_path):
 def test_apply_patch_rejects_missing_old_text(tmp_path):
     target = tmp_path / "app.py"
     target.write_text("old\n", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
 
     patch = """*** Begin Patch
 *** Update File: app.py
@@ -66,13 +74,13 @@ def test_apply_patch_rejects_missing_old_text(tmp_path):
 
     assert result.ok is False
     assert result.error.startswith("没有找到要替换的内容")
-    assert "view" in result.error
+    assert "Read" in result.error
 
 
 def test_apply_patch_reports_noop_update_without_rewriting(tmp_path):
     target = tmp_path / "app.py"
     target.write_text("same\n", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
     patch = """*** Begin Patch
 *** Update File: app.py
 @@
@@ -91,7 +99,7 @@ def test_apply_patch_reports_noop_update_without_rewriting(tmp_path):
 
 
 def test_apply_patch_adds_file(tmp_path):
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
     patch = """*** Begin Patch
 *** Add File: notes/todo.txt
 +hello
@@ -108,7 +116,7 @@ def test_apply_patch_adds_file(tmp_path):
 def test_apply_patch_deletes_file(tmp_path):
     target = tmp_path / "old.txt"
     target.write_text("delete me\n", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
     patch = """*** Begin Patch
 *** Delete File: old.txt
 *** End Patch"""
@@ -121,7 +129,7 @@ def test_apply_patch_deletes_file(tmp_path):
 
 
 def test_apply_patch_rejects_paths_outside_root(tmp_path):
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
     patch = """*** Begin Patch
 *** Add File: ../outside.txt
 +secret
@@ -136,7 +144,7 @@ def test_apply_patch_rejects_paths_outside_root(tmp_path):
 def test_apply_patch_moves_file_and_updates_content(tmp_path):
     source = tmp_path / "old.py"
     source.write_text("name = 'old'\n", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
     patch = """*** Begin Patch
 *** Update File: old.py
 *** Move to: src/new.py
@@ -156,7 +164,7 @@ def test_apply_patch_moves_file_and_updates_content(tmp_path):
 def test_apply_patch_moves_file_without_content_changes(tmp_path):
     source = tmp_path / "old.py"
     source.write_text("print('hi')\n", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
     patch = """*** Begin Patch
 *** Update File: old.py
 *** Move to: new.py
@@ -172,7 +180,7 @@ def test_apply_patch_moves_file_without_content_changes(tmp_path):
 def test_apply_patch_dry_run_move_does_not_write(tmp_path):
     source = tmp_path / "old.py"
     source.write_text("print('hi')\n", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
     patch = """*** Begin Patch
 *** Update File: old.py
 *** Move to: new.py
@@ -187,7 +195,7 @@ def test_apply_patch_dry_run_move_does_not_write(tmp_path):
 
 def test_apply_patch_rejects_move_destination_outside_root(tmp_path):
     (tmp_path / "old.py").write_text("print('hi')\n", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
     patch = """*** Begin Patch
 *** Update File: old.py
 *** Move to: ../new.py
@@ -202,7 +210,7 @@ def test_apply_patch_rejects_move_destination_outside_root(tmp_path):
 def test_write_creates_utf8_file_inside_root(tmp_path):
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("write", {"path": "notes/todo.txt", "content": "你好\n"})
+    result = registry.execute("Write", {"path": "notes/todo.txt", "content": "你好\n"})
 
     assert result.ok is True
     assert (tmp_path / "notes" / "todo.txt").read_text(encoding="utf-8") == "你好\n"
@@ -218,7 +226,7 @@ def test_write_reports_diff_when_overwriting_existing_file(tmp_path):
     target.write_text("old\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("write", {"path": "todo.txt", "content": "new\n"})
+    result = registry.execute("Write", {"path": "todo.txt", "content": "new\n"})
 
     assert result.ok is True
     assert result.data["changed"] is True
@@ -234,7 +242,7 @@ def test_write_reports_noop_without_rewriting_identical_content(tmp_path):
     before = target.stat().st_mtime_ns
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("write", {"path": "todo.txt", "content": "same\n"})
+    result = registry.execute("Write", {"path": "todo.txt", "content": "same\n"})
 
     assert result.ok is True
     assert result.data["changed"] is False
@@ -248,7 +256,7 @@ def test_write_rejects_missing_parent_when_create_dirs_is_false(tmp_path):
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
     result = registry.execute(
-        "write",
+        "Write",
         {"path": "missing/todo.txt", "content": "x", "create_dirs": False},
     )
 
@@ -261,7 +269,7 @@ def test_write_rejects_existing_file_when_overwrite_is_false(tmp_path):
     target.write_text("old", encoding="utf-8")
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("write", {"path": "todo.txt", "content": "new", "overwrite": False})
+    result = registry.execute("Write", {"path": "todo.txt", "content": "new", "overwrite": False})
 
     assert result.ok is False
     assert result.error == "文件已存在且 overwrite 为 False：todo.txt"
@@ -271,7 +279,7 @@ def test_write_rejects_existing_file_when_overwrite_is_false(tmp_path):
 def test_write_rejects_paths_outside_root(tmp_path):
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("write", {"path": "../outside.txt", "content": "secret"})
+    result = registry.execute("Write", {"path": "../outside.txt", "content": "secret"})
 
     assert result.ok is False
     assert "超出项目目录" in result.error
@@ -280,7 +288,7 @@ def test_write_rejects_paths_outside_root(tmp_path):
 def test_delete_removes_file_inside_root(tmp_path):
     target = tmp_path / "todo.txt"
     target.write_text("delete me", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
 
     result = registry.execute("delete", {"path": "todo.txt"})
 
@@ -293,7 +301,7 @@ def test_delete_removes_file_inside_root(tmp_path):
 def test_delete_requires_recursive_for_directory(tmp_path):
     target = tmp_path / "dir"
     target.mkdir()
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
 
     result = registry.execute("delete", {"path": "dir"})
 
@@ -306,7 +314,7 @@ def test_delete_removes_directory_when_recursive_enabled(tmp_path):
     target = tmp_path / "dir"
     target.mkdir()
     (target / "file.txt").write_text("x", encoding="utf-8")
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
 
     result = registry.execute("delete", {"path": "dir", "recursive": True})
 
@@ -316,7 +324,7 @@ def test_delete_removes_directory_when_recursive_enabled(tmp_path):
 
 
 def test_delete_rejects_paths_outside_root(tmp_path):
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
 
     result = registry.execute("delete", {"path": "../outside.txt"})
 
@@ -325,7 +333,7 @@ def test_delete_rejects_paths_outside_root(tmp_path):
 
 
 def test_delete_rejects_project_root(tmp_path):
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
 
     result = registry.execute("delete", {"path": ".", "recursive": True})
 
@@ -346,7 +354,7 @@ def test_delete_treats_symlink_as_file_and_unlinks_it(tmp_path):
     real_file.write_text("target content", encoding="utf-8")
     symlink = tmp_path / "link.txt"
     symlink.symlink_to(real_file)
-    registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
+    registry = _registry_with_legacy_tools(tmp_path, include_mutation_tools=True)
 
     result = registry.execute("delete", {"path": "link.txt"})
 
@@ -361,7 +369,7 @@ def test_edit_replaces_unique_text_inside_root(tmp_path):
     target.write_text("print('old')\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("edit", {"path": "app.py", "old": "old", "new": "new"})
+    result = registry.execute("Edit", {"path": "app.py", "old": "old", "new": "new"})
 
     assert result.ok is True
     assert target.read_text(encoding="utf-8") == "print('new')\n"
@@ -379,7 +387,7 @@ def test_edit_reports_noop_when_replacement_is_identical(tmp_path):
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
     result = registry.execute(
-        "edit",
+        "Edit",
         {"path": "app.py", "old": "same", "new": "same"},
     )
 
@@ -397,13 +405,13 @@ def test_edit_missing_match_suggests_refreshing_file_context(tmp_path):
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
     result = registry.execute(
-        "edit",
+        "Edit",
         {"path": "app.py", "old": "stale", "new": "new"},
     )
 
     assert result.ok is False
-    assert "view" in result.error
-    assert "grep" in result.error
+    assert "Read" in result.error
+    assert "Grep" in result.error
 
 
 def test_edit_rejects_empty_old_text(tmp_path):
@@ -411,7 +419,7 @@ def test_edit_rejects_empty_old_text(tmp_path):
     target.write_text("print('old')\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("edit", {"path": "app.py", "old": "", "new": "new"})
+    result = registry.execute("Edit", {"path": "app.py", "old": "", "new": "new"})
 
     assert result.ok is False
     assert result.error == "old 不能为空"
@@ -420,7 +428,7 @@ def test_edit_rejects_empty_old_text(tmp_path):
 def test_edit_rejects_paths_outside_root(tmp_path):
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("edit", {"path": "../outside.txt", "old": "x", "new": "y"})
+    result = registry.execute("Edit", {"path": "../outside.txt", "old": "x", "new": "y"})
 
     assert result.ok is False
     assert "超出项目目录" in result.error
@@ -431,7 +439,7 @@ def test_edit_rejects_ambiguous_text_without_replace_all(tmp_path):
     target.write_text("old\nold\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("edit", {"path": "app.py", "old": "old", "new": "new"})
+    result = registry.execute("Edit", {"path": "app.py", "old": "old", "new": "new"})
 
     assert result.ok is False
     assert result.error == "匹配内容出现 2 次；请提供更精确的 old，或启用 replace_all"
@@ -442,7 +450,7 @@ def test_edit_can_replace_all_matches_when_enabled(tmp_path):
     target.write_text("old\nold\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("edit", {"path": "app.py", "old": "old", "new": "new", "replace_all": True})
+    result = registry.execute("Edit", {"path": "app.py", "old": "old", "new": "new", "replace_all": True})
 
     assert result.ok is True
     assert target.read_text(encoding="utf-8") == "new\nnew\n"
@@ -456,7 +464,7 @@ def test_edit_fails_when_old_text_spans_multiple_lines(tmp_path):
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
     # 跨两行的 old 文本出现了 2 次，因此默认应该拒绝
-    result = registry.execute("edit", {"path": "app.py", "old": "line1\nline2", "new": "A\nB"})
+    result = registry.execute("Edit", {"path": "app.py", "old": "line1\nline2", "new": "A\nB"})
 
     assert result.ok is False
     assert "出现 2 次" in result.error
@@ -467,7 +475,7 @@ def test_edit_can_replace_multiline_old_when_unique(tmp_path):
     target.write_text("line1\nline2\nline3\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    result = registry.execute("edit", {"path": "app.py", "old": "line1\nline2", "new": "A\nB"})
+    result = registry.execute("Edit", {"path": "app.py", "old": "line1\nline2", "new": "A\nB"})
 
     assert result.ok is True
     assert target.read_text(encoding="utf-8") == "A\nB\nline3\n"

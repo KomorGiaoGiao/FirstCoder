@@ -10,7 +10,7 @@ import pytest
 from firstcoder.providers.anthropic_provider import AnthropicProvider
 from firstcoder.providers.base import ChatProvider
 from firstcoder.providers.errors import ProviderError, ProviderErrorKind
-from firstcoder.providers.openai_compatible import OpenAICompatibleProvider
+from firstcoder.providers.openai_compatible import OpenAICompatibleProvider, _parse_usage
 from firstcoder.providers.types import (
     ChatMessage,
     ChatRequest,
@@ -130,7 +130,7 @@ class _FakeOpenAIMixedArgumentsCompletions:
                         tool_calls=[
                             _Object(
                                 id="call_good",
-                                function=_Object(name="grep", arguments='{"pattern": "TODO"}'),
+                                function=_Object(name="Grep", arguments='{"pattern": "TODO"}'),
                             ),
                             _Object(
                                 id="call_bad",
@@ -341,7 +341,7 @@ class _FakeOpenAIMultiToolStreamCompletions:
                                     _Object(
                                         index=1,
                                         id="call_b",
-                                        function=_Object(name="grep", arguments='{"pattern"'),
+                                        function=_Object(name="Grep", arguments='{"pattern"'),
                                     ),
                                     _Object(
                                         index=0,
@@ -738,11 +738,44 @@ def test_provider_usage_normalizes_to_shared_token_usage(provider_kind) -> None:
             api_key="test-key",
             client=_FakeAnthropicLengthClient(),
         )
-        expected = TokenUsage(input_tokens=5, output_tokens=9, total_tokens=14)
+        expected = TokenUsage(input_tokens=5, output_tokens=9, total_tokens=14, cache_miss_tokens=5)
 
     response = provider.complete(ChatRequest(messages=[ChatMessage(role="user", content="hi")]))
 
     assert response.usage == expected
+
+
+def test_openai_usage_parses_cached_and_cache_miss_tokens() -> None:
+    usage = _parse_usage(
+        _Object(
+            prompt_tokens=100,
+            completion_tokens=20,
+            total_tokens=120,
+            prompt_tokens_details=_Object(cached_tokens=60),
+            prompt_cache_miss_tokens=40,
+        )
+    )
+
+    assert usage == TokenUsage(
+        input_tokens=100,
+        output_tokens=20,
+        total_tokens=120,
+        cache_hit_tokens=60,
+        cache_miss_tokens=40,
+    )
+
+
+def test_openai_compatible_message_serializes_reasoning_content() -> None:
+    message = ChatMessage(
+        role="assistant",
+        content="",
+        reasoning_content="Need inspect files before editing.",
+        tool_calls=[ToolCall(id="call_1", name="Read", arguments={"path": "README.md"})],
+    )
+
+    wire_message = OpenAICompatibleProvider._to_openai_message(message)
+
+    assert wire_message["reasoning_content"] == "Need inspect files before editing."
 
 
 def test_openai_compatible_provider_parses_tool_calls():

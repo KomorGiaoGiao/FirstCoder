@@ -8,7 +8,7 @@ from dataclasses import dataclass
 BENCHMARK_BACKGROUND_TOOL_NAMES = frozenset(
     {
         "diagnostics",
-        "shell",
+        "Bash",
         "python_exec",
         "fetch",
         "delegate",

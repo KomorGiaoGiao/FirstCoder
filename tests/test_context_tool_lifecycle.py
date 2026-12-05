@@ -50,10 +50,10 @@ def _result(
 
 def _view(call_id: str, *, offset: int = 0, limit: int = 200, truncated: bool = False) -> list[AgentMessage]:
     return [
-        _call(call_id, "view", {"path": "a.py", "offset": offset, "limit": limit}),
+        _call(call_id, "Read", {"path": "a.py", "offset": offset, "limit": limit}),
         _result(
             call_id,
-            "view",
+            "Read",
             data={
                 "path": "a.py",
                 "start_line": offset + 1,
@@ -71,8 +71,8 @@ def _lifecycle(messages: list[AgentMessage], call_id: str) -> ToolResultLifecycl
 
 def test_view_then_edit_marks_read_stale():
     messages = _view("read") + [
-        _call("edit", "edit", {"path": "a.py"}),
-        _result("edit", "edit", data={"path": "a.py"}),
+        _call("Edit", "Edit", {"path": "a.py"}),
+        _result("Edit", "Edit", data={"path": "a.py"}),
     ]
 
     assert _lifecycle(messages, "read") is ToolResultLifecycle.STALE
@@ -80,8 +80,8 @@ def test_view_then_edit_marks_read_stale():
 
 def test_failed_edit_does_not_mark_read_stale():
     messages = _view("read") + [
-        _call("edit", "edit", {"path": "a.py"}),
-        _result("edit", "edit", ok=False, data={"path": "a.py"}),
+        _call("Edit", "Edit", {"path": "a.py"}),
+        _result("Edit", "Edit", ok=False, data={"path": "a.py"}),
     ]
 
     assert _lifecycle(messages, "read") is ToolResultLifecycle.FRESH
@@ -89,10 +89,10 @@ def test_failed_edit_does_not_mark_read_stale():
 
 def test_empty_view_range_is_fresh_but_not_a_source_target():
     messages = [
-        _call("empty", "view", {"path": "a.py", "offset": 400, "limit": 20}),
+        _call("empty", "Read", {"path": "a.py", "offset": 400, "limit": 20}),
         _result(
             "empty",
-            "view",
+            "Read",
             data={"path": "a.py", "start_line": None, "end_line": None, "total_lines": 20, "truncated": False},
         ),
     ] + _view("reread", offset=0, limit=20, truncated=False)
@@ -114,8 +114,8 @@ def test_reread_after_edit_prioritizes_superseded_over_stale():
     messages = (
         _view("first", offset=0, limit=20, truncated=True)
         + [
-            _call("edit", "edit", {"path": "a.py"}),
-            _result("edit", "edit", data={"path": "a.py"}),
+            _call("Edit", "Edit", {"path": "a.py"}),
+            _result("Edit", "Edit", data={"path": "a.py"}),
         ]
         + _view("second", offset=0, limit=20, truncated=True)
     )
@@ -134,7 +134,7 @@ def test_truncated_read_multi_is_not_a_superseding_source_read():
     messages = [
         _call("multi", "read_multi", {"paths": ["a.py"]}),
         _result("multi", "read_multi", data={"files": [{"path": "a.py"}], "truncated": True}),
-    ] + _view("view", offset=0, limit=200, truncated=False)
+    ] + _view("Read", offset=0, limit=200, truncated=False)
 
     assert _lifecycle(messages, "multi") is ToolResultLifecycle.FRESH
 
@@ -143,28 +143,28 @@ def test_complete_view_supersedes_full_file_read_multi():
     messages = [
         _call("multi", "read_multi", {"paths": ["a.py"]}),
         _result("multi", "read_multi", data={"files": [{"path": "a.py"}], "truncated": False}),
-    ] + _view("view", offset=0, limit=400, truncated=False)
+    ] + _view("Read", offset=0, limit=400, truncated=False)
 
     assert _lifecycle(messages, "multi") is ToolResultLifecycle.SUPERSEDED
-    assert _lifecycle(messages, "view") is ToolResultLifecycle.FRESH
+    assert _lifecycle(messages, "Read") is ToolResultLifecycle.FRESH
 
 
 def test_unknown_shell_output_does_not_make_source_read_stale():
     messages = _view("read", offset=0, limit=20, truncated=True) + [
-        _call("shell", "shell", {"command": "cat a.py"}),
-        _result("shell", "shell", content="changed a.py"),
+        _call("Bash", "Bash", {"command": "cat a.py"}),
+        _result("Bash", "Bash", content="changed a.py"),
     ]
 
     assert _lifecycle(messages, "read") is ToolResultLifecycle.FRESH
-    assert _lifecycle(messages, "shell") is ToolResultLifecycle.DERIVED
+    assert _lifecycle(messages, "Bash") is ToolResultLifecycle.DERIVED
 
 
 def test_write_and_delete_mark_prior_reads_stale():
     messages = (
         _view("written", offset=0, limit=20, truncated=True)
         + [
-            _call("write", "write", {"path": "a.py"}),
-            _result("write", "write", data={"path": "a.py"}),
+            _call("Write", "Write", {"path": "a.py"}),
+            _result("Write", "Write", data={"path": "a.py"}),
         ]
         + _view("deleted", offset=40, limit=20, truncated=True)
         + [
@@ -215,10 +215,10 @@ def test_apply_patch_created_files_alone_do_not_mark_prior_read_stale():
 
 def test_duplicate_derived_output_marks_only_oldest_copy():
     messages = [
-        _call("old", "shell", {"command": "pwd"}),
-        _result("old", "shell", content="/project"),
-        _call("new", "shell", {"command": "pwd"}),
-        _result("new", "shell", content="/project"),
+        _call("old", "Bash", {"command": "pwd"}),
+        _result("old", "Bash", content="/project"),
+        _call("new", "Bash", {"command": "pwd"}),
+        _result("new", "Bash", content="/project"),
     ]
 
     records = index_tool_result_lifecycles(messages)

@@ -151,7 +151,7 @@ def detect_route_content_type(content: str, *, tool_name: str | None = None) -> 
         return RouteDetection(RouteContentType.SEARCH_RESULTS, 0.8)
     if _CODE_PATTERN.search(stripped):
         return RouteDetection(RouteContentType.SOURCE_CODE, 0.6)
-    if tool_hint in {"shell", "pytest"} and _BUILD_OUTPUT_PATTERN.search(stripped):
+    if tool_hint in {"shell", "bash", "pytest"} and _BUILD_OUTPUT_PATTERN.search(stripped):
         return RouteDetection(RouteContentType.BUILD_OUTPUT, 0.75, {"source": "tool_hint"})
     if _BUILD_OUTPUT_PATTERN.search(stripped):
         return RouteDetection(RouteContentType.BUILD_OUTPUT, 0.65)

@@ -40,13 +40,13 @@ def _tool(name: str) -> Tool:
     def execute(text: str = "") -> ToolResult:
         return make_text_result(name, f"{name}:{text}")
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name=name,
             description=f"tool {name}",
             parameters={"type": "object", "properties": {"text": {"type": "string"}}},
         ),
-        executor=execute,
+        function=execute,
     )
 
 
@@ -72,13 +72,13 @@ def test_subagent_runner_filters_tools_by_profile(tmp_path) -> None:
     runner = SubagentRunner(
         store=JsonlSessionStore(tmp_path),
         provider=provider,
-        tools=[_tool("view"), _tool("grep"), _tool("write"), _tool("delegate"), _tool("shell")],
+        tools=[_tool("Read"), _tool("Grep"), _tool("Write"), _tool("delegate"), _tool("Bash")],
     )
 
-    assert [tool.name for tool in runner.tools_for_role("reviewer")] == ["view", "grep"]
+    assert [tool.name for tool in runner.tools_for_role("reviewer")] == ["Read", "Grep"]
     assert "delegate" not in [tool.name for tool in runner.tools_for_role("coder")]
-    assert "write" in [tool.name for tool in runner.tools_for_role("coder")]
-    assert "write" not in [tool.name for tool in runner.tools_for_role("researcher")]
+    assert "Write" in [tool.name for tool in runner.tools_for_role("coder")]
+    assert "Write" not in [tool.name for tool in runner.tools_for_role("researcher")]
 
 
 def test_subagent_runner_uses_role_specific_reviewer_and_tester_budgets(tmp_path) -> None:
@@ -118,7 +118,7 @@ def test_subagent_runner_explicit_limits_override_role_budgets(tmp_path) -> None
 def test_subagent_runner_creates_metadata_tagged_child_session(tmp_path) -> None:
     store = JsonlSessionStore(tmp_path)
     provider = FakeProvider([ChatResponse(provider="fake", model="fake-model", content="child done")])
-    runner = SubagentRunner(store=store, provider=provider, tools=[_tool("view")])
+    runner = SubagentRunner(store=store, provider=provider, tools=[_tool("Read")])
 
     result = runner.run(
         SubagentRequest(
@@ -138,13 +138,13 @@ def test_subagent_runner_creates_metadata_tagged_child_session(tmp_path) -> None
     assert view.metadata["delegate_role"] == "researcher"
     assert view.metadata["delegate_task"] == "inspect context"
     assert "delegate" not in [definition.name for definition in provider.requests[0].tools]
-    assert "view" in [definition.name for definition in provider.requests[0].tools]
+    assert "Read" in [definition.name for definition in provider.requests[0].tools]
 
 
 def test_agent_loop_registers_delegate_and_foreground_returns_summary(tmp_path) -> None:
     store = JsonlSessionStore(tmp_path)
     provider = FakeProvider([ChatResponse(provider="fake", model="fake-model", content="child summary")])
-    session = AgentSession.create(store=store, session_id="parent_delegate", tools=[_tool("view")])
+    session = AgentSession.create(store=store, session_id="parent_delegate", tools=[_tool("Read")])
     loop = AgentLoop(session=session, provider=provider)
 
     assert "delegate" in session.tool_registry.names()
@@ -174,7 +174,7 @@ def test_background_delegate_returns_placeholder_and_notification(tmp_path) -> N
 
     provider = BlockingProvider([])
     try:
-        session = AgentSession.create(store=store, session_id="parent_bg_delegate", tools=[_tool("view")])
+        session = AgentSession.create(store=store, session_id="parent_bg_delegate", tools=[_tool("Read")])
         loop = AgentLoop(session=session, provider=provider, background_manager=manager)
         _create_task_plan(session, task_id="research_a")
         session.append_user_message("start")
@@ -223,7 +223,7 @@ def test_coder_delegate_background_rejected_without_git_repo(tmp_path) -> None:
     manager = BackgroundJobManager()
     provider = FakeProvider([])
     try:
-        session = AgentSession.create(store=store, session_id="parent_coder_bg", tools=[_tool("view")])
+        session = AgentSession.create(store=store, session_id="parent_coder_bg", tools=[_tool("Read")])
         loop = AgentLoop(session=session, provider=provider, background_manager=manager)
         session.append_user_message("start")
         call = _delegate_call("call_delegate", role="coder", task="edit files", run_in_background=True)
@@ -253,7 +253,7 @@ def _init_git_repo(root) -> None:
 
 
 def _write_call(call_id: str, path: str, content: str) -> ToolCall:
-    return ToolCall(id=call_id, name="write", arguments={"path": path, "content": content})
+    return ToolCall(id=call_id, name="Write", arguments={"path": path, "content": content})
 
 
 def test_isolated_coder_writes_only_in_worktree(tmp_path) -> None:
@@ -313,7 +313,7 @@ def test_isolated_coder_writes_only_in_worktree(tmp_path) -> None:
     assert (repo / "seed.txt").read_text(encoding="utf-8").strip() == "seed dirty"
 
 
-def test_isolated_coder_can_delete_inside_worktree_without_parent_delete(tmp_path) -> None:
+def test_isolated_coder_rejects_retired_delete_tool_without_touching_parent(tmp_path) -> None:
     """DELETE_PATH is allowed only in the isolated worktree, never in the parent tree."""
 
     from firstcoder.permissions.manager import PermissionManager
@@ -356,9 +356,9 @@ def test_isolated_coder_can_delete_inside_worktree_without_parent_delete(tmp_pat
     )
 
     assert result.ok is True
-    assert "seed.txt" in result.files_changed
+    assert result.files_changed == []
     assert result.worktree_path is not None
-    assert not (Path(result.worktree_path) / "seed.txt").exists()
+    assert (Path(result.worktree_path) / "seed.txt").exists()
     assert (repo / "seed.txt").exists()
 
 
@@ -370,7 +370,7 @@ def test_isolated_coder_waiting_for_permission_is_failure_with_diff(tmp_path) ->
     repo = tmp_path / "repo"
     repo.mkdir()
     _init_git_repo(repo)
-    shell_call = ToolCall(id="s1", name="shell", arguments={"command": "rm seed.txt"})
+    shell_call = ToolCall(id="s1", name="Bash", arguments={"command": "rm seed.txt"})
     provider = FakeProvider(
         [
             ChatResponse(
@@ -487,7 +487,7 @@ def test_isolated_coder_without_git_repo_returns_error(tmp_path) -> None:
     result = runner.run(
         SubagentRequest(
             role="coder",
-            task="edit",
+            task="Edit",
             parent_session_id="p1",
             isolate_worktree=True,
         )

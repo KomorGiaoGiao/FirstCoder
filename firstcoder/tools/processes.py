@@ -83,7 +83,7 @@ def create_process_tools(
             **data,
         )
 
-    start_tool = Tool(
+    start_tool = Tool.from_function(
         definition=ToolDefinition(
             name="process_start",
             description=(
@@ -113,7 +113,7 @@ def create_process_tools(
                 required=["command"],
             ),
         ),
-        executor=process_start,
+        function=process_start,
         permission=ToolPermissionSpec(
             action=PermissionAction.EXECUTE_SHELL,
             target_arg="command",
@@ -178,7 +178,7 @@ def create_process_tools(
 
     return [
         start_tool,
-        Tool(
+        Tool.from_function(
             definition=ToolDefinition(
                 name="process_status",
                 description="Inspect one or all long-lived processes started by process_start.",
@@ -186,9 +186,9 @@ def create_process_tools(
                     {"process_id": property_schema("string", description="Optional process id, e.g. proc_0001.")}
                 ),
             ),
-            executor=process_status,
+            function=process_status,
         ),
-        Tool(
+        Tool.from_function(
             definition=ToolDefinition(
                 name="process_logs",
                 description="Read bounded stdout/stderr logs for a process_start process.",
@@ -204,9 +204,9 @@ def create_process_tools(
                     required=["process_id"],
                 ),
             ),
-            executor=process_logs,
+            function=process_logs,
         ),
-        Tool(
+        Tool.from_function(
             definition=ToolDefinition(
                 name="process_stop",
                 description="Stop a process_start process and its descendants.",
@@ -215,7 +215,7 @@ def create_process_tools(
                     required=["process_id"],
                 ),
             ),
-            executor=process_stop,
+            function=process_stop,
         ),
     ]
 

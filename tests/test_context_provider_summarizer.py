@@ -162,7 +162,7 @@ def _assistant_tool_call(message_id: str, tool_call_id: str) -> AgentMessage:
                 message_id=message_id,
                 kind="tool_call",
                 content="{}",
-                metadata={"tool_call_id": tool_call_id, "tool_name": "grep"},
+                metadata={"tool_call_id": tool_call_id, "tool_name": "Grep"},
             )
         ],
     )
@@ -179,7 +179,7 @@ def _tool_result(message_id: str, tool_call_id: str) -> AgentMessage:
                 message_id=message_id,
                 kind="tool_result",
                 content="结果",
-                metadata={"tool_call_id": tool_call_id, "tool_name": "grep"},
+                metadata={"tool_call_id": tool_call_id, "tool_name": "Grep"},
             )
         ],
     )

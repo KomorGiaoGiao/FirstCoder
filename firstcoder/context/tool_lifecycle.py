@@ -87,7 +87,7 @@ def index_tool_result_lifecycles(
             if part.metadata.get("ok") is not True:
                 lifecycle = ToolResultLifecycle.FRESH
                 reason = "failed_or_unknown_result"
-            elif tool_name == "view":
+            elif tool_name in {"view", "Read"}:
                 lifecycle = ToolResultLifecycle.FRESH
                 reason = "view_source_read"
                 target = _view_target(part.metadata.get("data"), call.arguments)
@@ -114,7 +114,7 @@ def index_tool_result_lifecycles(
             elif lifecycle is ToolResultLifecycle.DERIVED:
                 derived_parts.append(key)
 
-            if tool_name in {"write", "edit", "delete", "apply_patch"} and part.metadata.get("ok") is True:
+            if tool_name in {"Write", "Edit", "write", "edit", "delete", "apply_patch"} and part.metadata.get("ok") is True:
                 for path in _mutation_paths(tool_name, part.metadata.get("data")):
                     _stale_matching_reads(records, source_reads, path)
 

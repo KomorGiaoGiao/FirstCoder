@@ -133,7 +133,7 @@ def _request(
 def _derived_tool_result_view(*, content: str) -> tuple[SessionView, MessagePart]:
     result_message = _tool_result(
         "consumption_guard",
-        "shell",
+        "Bash",
         content=content,
         data={"command": "pytest -q", "exit_code": 1},
     )
@@ -141,7 +141,7 @@ def _derived_tool_result_view(*, content: str) -> tuple[SessionView, MessagePart
         SessionView(
             session_id="sess_test",
             messages=[
-                _tool_call("consumption_guard", "shell", {"command": "pytest -q"}),
+                _tool_call("consumption_guard", "Bash", {"command": "pytest -q"}),
                 result_message,
             ],
         ),
@@ -293,8 +293,8 @@ def test_l2_routes_derived_search_and_stores_raw_backing(tmp_path: Path) -> None
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("search_l2", "grep", {"pattern": "function"}),
-            _tool_result("search_l2", "grep", content=raw_content),
+            _tool_call("search_l2", "Grep", {"pattern": "function"}),
+            _tool_result("search_l2", "Grep", content=raw_content),
         ],
     )
 
@@ -324,10 +324,10 @@ def test_l2_never_routes_fresh_source_and_does_not_create_backing(tmp_path: Path
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("view_l2_fresh", "view", {"path": "firstcoder/context.py", "offset": 0, "limit": 500}),
+            _tool_call("view_l2_fresh", "Read", {"path": "firstcoder/context.py", "offset": 0, "limit": 500}),
             _tool_result(
                 "view_l2_fresh",
-                "view",
+                "Read",
                 content=raw_content,
                 data={
                     "path": "firstcoder/context.py",
@@ -360,8 +360,8 @@ def test_l2_skips_when_router_has_no_strictly_smaller_candidate(tmp_path: Path) 
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("small_l2", "shell", {"command": "echo small"}),
-            _tool_result("small_l2", "shell", content=raw_content),
+            _tool_call("small_l2", "Bash", {"command": "echo small"}),
+            _tool_result("small_l2", "Bash", content=raw_content),
         ],
     )
 
@@ -438,8 +438,8 @@ def test_l2_then_l3_uses_existing_raw_backing_and_is_idempotent(tmp_path: Path) 
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("l2_l3", "grep", {"pattern": "function"}),
-            _tool_result("l2_l3", "grep", content=raw_content),
+            _tool_call("l2_l3", "Grep", {"pattern": "function"}),
+            _tool_result("l2_l3", "Grep", content=raw_content),
         ],
     )
     pipeline = CompactionPipeline(root=tmp_path)
@@ -479,8 +479,8 @@ def test_per_result_pressure_runs_l2_then_l3_below_total_budget(tmp_path: Path) 
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("pressure_l2_l3", "grep", {"pattern": "function"}),
-            _tool_result("pressure_l2_l3", "grep", content=raw_content),
+            _tool_call("pressure_l2_l3", "Grep", {"pattern": "function"}),
+            _tool_result("pressure_l2_l3", "Grep", content=raw_content),
         ],
     )
 
@@ -508,10 +508,10 @@ def test_per_result_pressure_does_not_bypass_fresh_source_noop(tmp_path: Path) -
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("pressure_fresh", "view", {"path": "firstcoder/context.py", "offset": 0, "limit": 500}),
+            _tool_call("pressure_fresh", "Read", {"path": "firstcoder/context.py", "offset": 0, "limit": 500}),
             _tool_result(
                 "pressure_fresh",
-                "view",
+                "Read",
                 content=raw_content,
                 data={
                     "path": "firstcoder/context.py",
@@ -546,8 +546,8 @@ def test_per_result_pressure_archives_raw_derived_below_total_budget(tmp_path: P
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("pressure_raw", "shell", {"command": "long-command"}),
-            _tool_result("pressure_raw", "shell", content=raw_content),
+            _tool_call("pressure_raw", "Bash", {"command": "long-command"}),
+            _tool_result("pressure_raw", "Bash", content=raw_content),
         ],
     )
 
@@ -573,8 +573,8 @@ def test_l3_archives_raw_derived_result_when_over_budget(tmp_path: Path) -> None
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("raw_l3", "shell", {"command": "long-command"}),
-            _tool_result("raw_l3", "shell", content=raw_content),
+            _tool_call("raw_l3", "Bash", {"command": "long-command"}),
+            _tool_result("raw_l3", "Bash", content=raw_content),
         ],
     )
 
@@ -627,10 +627,10 @@ def test_l3_skips_pinned_derived_result(tmp_path: Path) -> None:
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("pinned_l3", "shell", {"command": "long-command"}),
+            _tool_call("pinned_l3", "Bash", {"command": "long-command"}),
             _tool_result(
                 "pinned_l3",
-                "shell",
+                "Bash",
                 content=raw_content,
                 metadata={"compaction_state": "pinned"},
             ),
@@ -706,7 +706,7 @@ def test_pipeline_stops_after_budget_target_is_met(tmp_path: Path) -> None:
                 kind="tool_result",
                 content="large tool output\n" * 200,
                 task_hash="task_current",
-                metadata={"tool_name": "shell", "tool_call_id": "call_1"},
+                metadata={"tool_name": "Bash", "tool_call_id": "call_1"},
             ),
         ],
     )
@@ -736,7 +736,7 @@ def test_pipeline_does_nothing_when_already_within_budget(tmp_path: Path) -> Non
                 kind="tool_result",
                 content="large tool output\n" * 200,
                 task_hash="task_current",
-                metadata={"tool_name": "shell", "tool_call_id": "call_1"},
+                metadata={"tool_name": "Bash", "tool_call_id": "call_1"},
             ),
         ],
     )
@@ -797,7 +797,7 @@ def test_l1_does_not_compact_old_task_tool_call_or_tool_result_chain(tmp_path: P
                         metadata={
                             "task_hash": "task_old",
                             "tool_call_id": "call_1",
-                            "tool_name": "shell",
+                            "tool_name": "Bash",
                             "arguments": {"command": "git status"},
                         },
                     )
@@ -809,7 +809,7 @@ def test_l1_does_not_compact_old_task_tool_call_or_tool_result_chain(tmp_path: P
                 kind="tool_result",
                 content="旧任务工具结果" * 120,
                 task_hash="task_old",
-                metadata={"tool_name": "shell", "tool_call_id": "call_1"},
+                metadata={"tool_name": "Bash", "tool_call_id": "call_1"},
             ),
         ],
     )
@@ -850,11 +850,11 @@ def test_l1_task_switch_immediately_trims_old_dialogue_but_never_latest_user_or_
                 message_id="msg_old_assistant_tool",
                 kind="tool_call",
                 content="",
-                metadata={"tool_call_id": "call_old", "tool_name": "shell", "arguments": {}},
+                metadata={"tool_call_id": "call_old", "tool_name": "Bash", "arguments": {}},
             ),
         ],
     )
-    old_result = _tool_result("call_old", "shell", content="old tool output")
+    old_result = _tool_result("call_old", "Bash", content="old tool output")
     latest_user = _message("msg_latest", content="latest requirement" * 80, task_hash="task_old", created_turn=10)
     view = SessionView(
         session_id="sess_test",
@@ -986,12 +986,12 @@ def test_l1_l3_skip_checkpoint_covered_history(tmp_path: Path) -> None:
 
 
 def test_l3_keeps_fresh_large_view_and_structured_tool_call_byte_identical(tmp_path: Path) -> None:
-    call = _tool_call("view_fresh", "view", {"path": "firstcoder/context.py", "offset": 0, "limit": 500})
+    call = _tool_call("view_fresh", "Read", {"path": "firstcoder/context.py", "offset": 0, "limit": 500})
     raw_call = call.parts[0].to_dict()
     raw_content = "source line\n" * 1_000
     result = _tool_result(
         "view_fresh",
-        "view",
+        "Read",
         content=raw_content,
         data={
             "path": "firstcoder/context.py",
@@ -1025,10 +1025,10 @@ def test_l3_archives_stale_view_and_keeps_raw_backing(tmp_path: Path) -> None:
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("view_stale", "view", {"path": "firstcoder/context.py", "offset": 0, "limit": 500}),
+            _tool_call("view_stale", "Read", {"path": "firstcoder/context.py", "offset": 0, "limit": 500}),
             _tool_result(
                 "view_stale",
-                "view",
+                "Read",
                 content=raw_content,
                 data={
                     "path": "firstcoder/context.py",
@@ -1038,8 +1038,8 @@ def test_l3_archives_stale_view_and_keeps_raw_backing(tmp_path: Path) -> None:
                     "truncated": True,
                 },
             ),
-            _tool_call("edit_stale", "edit", {"path": "firstcoder/context.py"}),
-            _tool_result("edit_stale", "edit", content="updated", data={"path": "firstcoder/context.py"}),
+            _tool_call("edit_stale", "Edit", {"path": "firstcoder/context.py"}),
+            _tool_result("edit_stale", "Edit", content="updated", data={"path": "firstcoder/context.py"}),
         ],
     )
 
@@ -1071,17 +1071,17 @@ def test_l3_archives_superseded_view_after_later_covering_view(tmp_path: Path) -
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("view_first", "view", {"path": "firstcoder/context.py", "offset": 0, "limit": 100}),
+            _tool_call("view_first", "Read", {"path": "firstcoder/context.py", "offset": 0, "limit": 100}),
             _tool_result(
                 "view_first",
-                "view",
+                "Read",
                 content=first_content,
                 data={"path": "firstcoder/context.py", "start_line": 1, "end_line": 100, "total_lines": 500, "truncated": True},
             ),
-            _tool_call("view_second", "view", {"path": "firstcoder/context.py", "offset": 0, "limit": 500}),
+            _tool_call("view_second", "Read", {"path": "firstcoder/context.py", "offset": 0, "limit": 500}),
             _tool_result(
                 "view_second",
-                "view",
+                "Read",
                 content=second_content,
                 data={"path": "firstcoder/context.py", "start_line": 1, "end_line": 500, "total_lines": 500, "truncated": False},
             ),
@@ -1112,12 +1112,12 @@ def test_l3_archives_duplicate_derived_results_under_the_same_content_addressed_
     view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("duplicate_one", "shell", {"command": "pwd"}),
-            _tool_result("duplicate_one", "shell", content=raw_content),
-            _tool_call("duplicate_two", "shell", {"command": "pwd"}),
-            _tool_result("duplicate_two", "shell", content=raw_content),
-            _tool_call("duplicate_three", "shell", {"command": "pwd"}),
-            _tool_result("duplicate_three", "shell", content=raw_content),
+            _tool_call("duplicate_one", "Bash", {"command": "pwd"}),
+            _tool_result("duplicate_one", "Bash", content=raw_content),
+            _tool_call("duplicate_two", "Bash", {"command": "pwd"}),
+            _tool_result("duplicate_two", "Bash", content=raw_content),
+            _tool_call("duplicate_three", "Bash", {"command": "pwd"}),
+            _tool_result("duplicate_three", "Bash", content=raw_content),
         ],
     )
 
@@ -1177,15 +1177,15 @@ def test_required_l3_runs_below_budget_and_repeat_is_idempotent(tmp_path: Path) 
     source_view = SessionView(
         session_id="sess_test",
         messages=[
-            _tool_call("view_required", "view", {"path": "firstcoder/context.py", "offset": 0, "limit": 20}),
+            _tool_call("view_required", "Read", {"path": "firstcoder/context.py", "offset": 0, "limit": 20}),
             _tool_result(
                 "view_required",
-                "view",
+                "Read",
                 content=raw_content,
                 data={"path": "firstcoder/context.py", "start_line": 1, "end_line": 20, "total_lines": 200, "truncated": True},
             ),
-            _tool_call("write_required", "write", {"path": "firstcoder/context.py"}),
-            _tool_result("write_required", "write", content="updated", data={"path": "firstcoder/context.py"}),
+            _tool_call("write_required", "Write", {"path": "firstcoder/context.py"}),
+            _tool_result("write_required", "Write", content="updated", data={"path": "firstcoder/context.py"}),
         ],
     )
     pipeline = CompactionPipeline(root=tmp_path)
@@ -1235,8 +1235,8 @@ def test_task_switch_compaction_saves_context_without_breaking_tool_transaction(
                 task_hash="task_old",
                 created_turn=1,
             ),
-            _tool_call("old_search", "grep", {"pattern": "obsolete_symbol"}),
-            _tool_result("old_search", "grep", content=old_search_output),
+            _tool_call("old_search", "Grep", {"pattern": "obsolete_symbol"}),
+            _tool_result("old_search", "Grep", content=old_search_output),
             _message(
                 "msg_current_request",
                 content=current_request,

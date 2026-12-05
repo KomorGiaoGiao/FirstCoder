@@ -1,4 +1,4 @@
-"""Execution sandbox for local subprocess tools."""
+"""Local subprocess helpers: validate cwd and filter environment variables."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ _SENSITIVE_ENV_KEYWORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "COOKIE", "PASS
 
 
 class ExecutionSandbox:
-    """Small subprocess boundary layered above PathSandbox.
+    """Keep cwd checks and environment filtering without an OS process sandbox.
 
-    This is intentionally not a policy engine. PermissionManager decides whether
-    a command may run; this class constrains how approved subprocesses run.
+    PermissionManager decides whether a command may run. Approved child processes
+    run with the host user's normal access.
     """
 
     def __init__(self, root: str | Path, *, access: SandboxAccess | None = None) -> None:

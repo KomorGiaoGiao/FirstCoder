@@ -594,7 +594,7 @@ def test_manager_uses_effective_tokens_after_programmatic_compaction(tmp_path: P
                         message_id="msg_tail_tool",
                         kind="tool_result",
                         content="large tail tool output\n" * 100,
-                        metadata={"tool_call_id": "call_1", "tool_name": "shell"},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Bash"},
                     )
                 ],
             ),

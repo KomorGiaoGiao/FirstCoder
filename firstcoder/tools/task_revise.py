@@ -35,11 +35,11 @@ def create_task_revise_tool(service: TaskPlanService) -> Tool:
         required=["expected_revision", "revisions"],
     )
     parameters["additionalProperties"] = False
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="task_revise",
             description="Revise task wording by stable ID; do not use it for progress updates.",
             parameters=parameters,
         ),
-        executor=task_revise,
+        function=task_revise,
     )

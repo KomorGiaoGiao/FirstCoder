@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.tool_helpers import run_tool
+
 import asyncio
 from dataclasses import dataclass, field
 import re
@@ -482,7 +484,7 @@ def _echo_tool() -> Tool:
     def execute(text: str) -> ToolResult:
         return ToolResult(name="echo", ok=True, content=f"echo:{text}")
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="echo",
             description="回显文本",
@@ -492,7 +494,7 @@ def _echo_tool() -> Tool:
                 "required": ["text"],
             },
         ),
-        executor=execute,
+        function=execute,
     )
 
 
@@ -510,7 +512,7 @@ def _slow_named_tool(
             execution_intervals[name] = (started_at, finished_at)
         return ToolResult(name=name, ok=True, content=f"{name}:{text}")
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name=name,
             description=f"slow {name}",
@@ -520,45 +522,45 @@ def _slow_named_tool(
                 "required": ["text"],
             },
         ),
-        executor=execute,
+        function=execute,
     )
 
 
 def _success_tool() -> Tool:
     definition = ToolDefinition(
-        name="shell",
+        name="Bash",
         description="fake shell",
         parameters={"type": "object", "properties": {}},
     )
 
     def execute(**kwargs):
         return ToolResult(
-            name="shell",
+            name="Bash",
             ok=True,
             content="3 passed",
             data={"command": "pytest -q", "exit_code": 0, "stdout": "3 passed", "stderr": ""},
         )
 
-    return Tool(definition=definition, executor=execute)
+    return Tool.from_function(definition=definition, function=execute)
 
 
 def _failed_test_tool() -> Tool:
     definition = ToolDefinition(
-        name="shell",
+        name="Bash",
         description="fake shell",
         parameters={"type": "object", "properties": {}},
     )
 
     def execute(**kwargs):
         return ToolResult(
-            name="shell",
+            name="Bash",
             ok=False,
             content="1 failed",
             data={"command": "pytest -q", "exit_code": 1, "stdout": "", "stderr": "1 failed"},
             error="命令退出码为 1",
         )
 
-    return Tool(definition=definition, executor=execute)
+    return Tool.from_function(definition=definition, function=execute)
 
 
 def test_agent_loop_persists_provider_diagnostics_metadata(tmp_path) -> None:
@@ -767,8 +769,8 @@ def test_agent_loop_runs_readonly_tool_calls_in_parallel_and_appends_results_in_
                 model="fake-model",
                 content="",
                 tool_calls=[
-                    ToolCall(id="call_slow_first", name="view", arguments={"text": "first"}),
-                    ToolCall(id="call_slow_second", name="grep", arguments={"text": "second"}),
+                    ToolCall(id="call_slow_first", name="Read", arguments={"text": "first"}),
+                    ToolCall(id="call_slow_second", name="Grep", arguments={"text": "second"}),
                 ],
                 finish_reason="tool_calls",
             ),
@@ -781,8 +783,8 @@ def test_agent_loop_runs_readonly_tool_calls_in_parallel_and_appends_results_in_
         session=session,
         provider=provider,
         tools=[
-            _slow_named_tool("view", delay=0.2, execution_intervals=execution_intervals),
-            _slow_named_tool("grep", delay=0.2, execution_intervals=execution_intervals),
+            _slow_named_tool("Read", delay=0.2, execution_intervals=execution_intervals),
+            _slow_named_tool("Grep", delay=0.2, execution_intervals=execution_intervals),
         ],
         tool_event_handler=tool_events.append,
     )
@@ -790,8 +792,8 @@ def test_agent_loop_runs_readonly_tool_calls_in_parallel_and_appends_results_in_
     result = loop._run_user_turn_sync("并发读")
 
     assert result.content == "完成"
-    assert execution_intervals["view"][0] < execution_intervals["grep"][1]
-    assert execution_intervals["grep"][0] < execution_intervals["view"][1]
+    assert execution_intervals["Read"][0] < execution_intervals["Grep"][1]
+    assert execution_intervals["Grep"][0] < execution_intervals["Read"][1]
     assert [event.kind for event in tool_events] == ["started", "started", "finished", "finished"]
     view = store.rebuild_session_view("sess_parallel_readonly")
     tool_messages = [message for message in view.messages if message.role == "tool"]
@@ -799,10 +801,10 @@ def test_agent_loop_runs_readonly_tool_calls_in_parallel_and_appends_results_in_
         "call_slow_first",
         "call_slow_second",
     ]
-    assert [message.parts[0].content for message in tool_messages] == ["view:first", "grep:second"]
+    assert [message.parts[0].content for message in tool_messages] == ["Read:first", "Grep:second"]
 
 
-def test_agent_loop_runs_bypass_allowed_tool_calls_in_parallel(tmp_path) -> None:
+def test_agent_loop_keeps_execute_tools_exclusive_even_in_bypass(tmp_path) -> None:
     store = JsonlSessionStore(tmp_path / ".firstcoder")
     execution_intervals: dict[str, tuple[float, float]] = {}
     session = AgentSession.from_project(
@@ -810,7 +812,7 @@ def test_agent_loop_runs_bypass_allowed_tool_calls_in_parallel(tmp_path) -> None
         session_id="sess_parallel_bypass",
         project_root=tmp_path,
         tools=[
-            _slow_named_tool("shell", delay=0.2, execution_intervals=execution_intervals),
+            _slow_named_tool("Bash", delay=0.2, execution_intervals=execution_intervals),
             _slow_named_tool("python_exec", delay=0.2, execution_intervals=execution_intervals),
         ],
     )
@@ -822,7 +824,7 @@ def test_agent_loop_runs_bypass_allowed_tool_calls_in_parallel(tmp_path) -> None
                 model="fake-model",
                 content="",
                 tool_calls=[
-                    ToolCall(id="call_shell", name="shell", arguments={"text": "first"}),
+                    ToolCall(id="call_shell", name="Bash", arguments={"text": "first"}),
                     ToolCall(id="call_python", name="python_exec", arguments={"text": "second"}),
                 ],
                 finish_reason="tool_calls",
@@ -840,16 +842,16 @@ def test_agent_loop_runs_bypass_allowed_tool_calls_in_parallel(tmp_path) -> None
     result = loop._run_user_turn_sync("bypass 并发")
 
     assert result.content == "完成"
-    assert execution_intervals["shell"][0] < execution_intervals["python_exec"][1]
-    assert execution_intervals["python_exec"][0] < execution_intervals["shell"][1]
-    assert [event.kind for event in tool_events] == ["started", "started", "finished", "finished"]
+    assert execution_intervals["Bash"][0] < execution_intervals["python_exec"][1]
+    assert execution_intervals["Bash"][1] <= execution_intervals["python_exec"][0]
+    assert [event.kind for event in tool_events] == ["started", "finished", "started", "finished"]
     view = store.rebuild_session_view("sess_parallel_bypass")
     tool_messages = [message for message in view.messages if message.role == "tool"]
     assert [message.parts[0].metadata["tool_call_id"] for message in tool_messages] == [
         "call_shell",
         "call_python",
     ]
-    assert [message.parts[0].content for message in tool_messages] == ["shell:first", "python_exec:second"]
+    assert [message.parts[0].content for message in tool_messages] == ["Bash:first", "python_exec:second"]
 
 
 def test_agent_loop_streaming_runs_readonly_tool_calls_in_parallel(tmp_path) -> None:
@@ -862,8 +864,8 @@ def test_agent_loop_streaming_runs_readonly_tool_calls_in_parallel(tmp_path) -> 
                 model="fake-stream-model",
                 content="",
                 tool_calls=[
-                    ToolCall(id="call_slow_first", name="view", arguments={"text": "first"}),
-                    ToolCall(id="call_slow_second", name="grep", arguments={"text": "second"}),
+                    ToolCall(id="call_slow_first", name="Read", arguments={"text": "first"}),
+                    ToolCall(id="call_slow_second", name="Grep", arguments={"text": "second"}),
                 ],
                 finish_reason="tool_calls",
             ),
@@ -875,16 +877,16 @@ def test_agent_loop_streaming_runs_readonly_tool_calls_in_parallel(tmp_path) -> 
         session=session,
         provider=provider,
         tools=[
-            _slow_named_tool("view", delay=0.2, execution_intervals=execution_intervals),
-            _slow_named_tool("grep", delay=0.2, execution_intervals=execution_intervals),
+            _slow_named_tool("Read", delay=0.2, execution_intervals=execution_intervals),
+            _slow_named_tool("Grep", delay=0.2, execution_intervals=execution_intervals),
         ],
     )
 
     result = _run_streaming(loop, "并发读")
 
     assert result.content == "完成"
-    assert execution_intervals["view"][0] < execution_intervals["grep"][1]
-    assert execution_intervals["grep"][0] < execution_intervals["view"][1]
+    assert execution_intervals["Read"][0] < execution_intervals["Grep"][1]
+    assert execution_intervals["Grep"][0] < execution_intervals["Read"][1]
     view = store.rebuild_session_view("sess_stream_parallel_readonly")
     tool_messages = [message for message in view.messages if message.role == "tool"]
     assert [message.parts[0].metadata["tool_call_id"] for message in tool_messages] == [
@@ -967,13 +969,13 @@ async def test_agent_loop_streaming_tool_execution_does_not_block_event_loop(tmp
         release.wait(timeout=0.2)
         return ToolResult(name="wait_tool", ok=True, content="waited")
 
-    tool = Tool(
+    tool = Tool.from_function(
         definition=ToolDefinition(
             name="wait_tool",
             description="blocks until released",
             parameters={"type": "object", "properties": {}},
         ),
-        executor=execute,
+        function=execute,
     )
     events: list[ToolExecutionEvent] = []
     loop = AgentLoop(session=session, provider=provider, tools=[tool], tool_event_handler=events.append)
@@ -1818,7 +1820,7 @@ def test_task_boundary_tool_result_append_preserves_stable_window_metadata(tmp_p
         arguments={"decision": "new", "basis_message_id": basis_message_id},
     )
 
-    result = tool.executor(decision="new", basis_message_id=basis_message_id)
+    result = run_tool(tool, decision="new", basis_message_id=basis_message_id)
     session.append_tool_result(tool_call=tool_call, result=result)
 
     event = next(event for event in store.list_events("sess_test") if event.type == "task_boundary_observed")
@@ -1870,7 +1872,7 @@ def test_task_plan_tool_writes_one_native_state_event_without_session_inference(
     assert session.rebuild_view().task_plan.revision == 1
 
 
-def test_main_provider_request_includes_latest_task_plan_snapshot_without_task_list(tmp_path) -> None:
+def test_main_provider_request_does_not_inject_task_plan_snapshot(tmp_path) -> None:
     store = JsonlSessionStore(tmp_path)
     session = AgentSession.create(store=store, session_id="sess_task_plan_provider_snapshot")
     create = ToolCall(
@@ -1902,19 +1904,12 @@ def test_main_provider_request_includes_latest_task_plan_snapshot_without_task_l
         for message in provider.requests[0].messages
         if message.role == "system" and message.content.startswith("Current TaskPlan snapshot")
     ]
-    assert snapshots == [
-        "Current TaskPlan snapshot (authoritative for this request):\n"
-        "revision=1 mode=linear\n"
-        "- inspect [completed]: 读代码\n"
-        "- implement [in_progress]: 写实现\n"
-        "- verify [pending]: 跑测试\n"
-        "ready=none\n"
-        "blocked=verify"
-    ]
+    assert snapshots == []
+    assert session.rebuild_view().task_plan.revision == 1
     assert all(message.role != "tool" for message in provider.requests[0].messages)
 
 
-def test_main_provider_request_refreshes_task_plan_snapshot_after_update(tmp_path) -> None:
+def test_main_provider_request_uses_successful_task_plan_update_result(tmp_path) -> None:
     store = JsonlSessionStore(tmp_path)
     session = AgentSession.create(store=store, session_id="sess_task_plan_snapshot_refresh")
     create = ToolCall(
@@ -1951,20 +1946,14 @@ def test_main_provider_request_refreshes_task_plan_snapshot_after_update(tmp_pat
 
     AgentLoop(session=session, provider=provider)._run_user_turn_sync("继续执行")
 
-    first_snapshot = next(
-        message.content
-        for message in provider.requests[0].messages
-        if message.role == "system" and message.content.startswith("Current TaskPlan snapshot")
+    assert not any(
+        message.role == "system" and message.content.startswith("Current TaskPlan snapshot")
+        for request in provider.requests for message in request.messages
     )
-    second_snapshot = next(
-        message.content
-        for message in provider.requests[1].messages
-        if message.role == "system" and message.content.startswith("Current TaskPlan snapshot")
-    )
-    assert "revision=1 mode=linear" in first_snapshot
-    assert "- implement [in_progress]: 写实现" in first_snapshot
-    assert "revision=2 mode=linear" in second_snapshot
-    assert "- implement [completed]: 写实现" in second_snapshot
+    plan = session.rebuild_view().task_plan
+    assert plan.revision == 2 and plan.tasks[0].status == "completed"
+    assert any(message.role == "tool" and "Task plan revision 2" in message.content
+               for message in provider.requests[1].messages)
 
 
 def test_task_plan_noop_update_does_not_write_an_event(tmp_path) -> None:
@@ -2661,7 +2650,7 @@ def test_agent_loop_propagates_prewrite_review_from_task_plan_reconciliation_wit
                 tool_calls=[
                     ToolCall(
                         id="call_write_from_self_check",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -2744,7 +2733,7 @@ def test_permission_resume_does_not_repeat_task_plan_reconciliation_for_same_use
                 tool_calls=[
                     ToolCall(
                         id="call_write_from_reconciliation",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -2801,7 +2790,7 @@ def test_agent_loop_streaming_propagates_prewrite_review_from_task_plan_reconcil
                 tool_calls=[
                     ToolCall(
                         id="call_stream_write_from_self_check",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3003,7 +2992,7 @@ def test_agent_loop_continues_after_successful_verification(tmp_path) -> None:
                 provider="fake",
                 model="fake-model",
                 content="",
-                tool_calls=[ToolCall(id="call_test", name="shell", arguments={})],
+                tool_calls=[ToolCall(id="call_test", name="Bash", arguments={})],
                 finish_reason="tool_calls",
             ),
             ChatResponse(
@@ -3047,7 +3036,7 @@ def test_agent_loop_does_not_force_final_answer_after_failed_verification(tmp_pa
                 provider="fake",
                 model="fake-model",
                 content="",
-                tool_calls=[ToolCall(id="call_test", name="shell", arguments={})],
+                tool_calls=[ToolCall(id="call_test", name="Bash", arguments={})],
                 finish_reason="tool_calls",
             ),
             ChatResponse(provider="fake", model="fake-model", content="继续修复"),
@@ -3344,7 +3333,7 @@ def test_agent_loop_permission_pause_does_not_append_confirmation_tool_result(tm
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3391,7 +3380,7 @@ def test_agent_loop_bypass_mode_emits_prewrite_review_and_executes_without_confi
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3438,7 +3427,7 @@ def test_agent_loop_streaming_bypass_mode_emits_prewrite_review_without_confirma
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3486,7 +3475,7 @@ def test_agent_loop_bypass_mode_blocks_mutation_when_prewrite_review_fails(tmp_p
                 tool_calls=[
                     ToolCall(
                         id="call_edit",
-                        name="edit",
+                        name="Edit",
                         arguments={"path": "app.py", "old": "old", "new": "new"},
                     )
                 ],
@@ -3520,7 +3509,7 @@ def test_agent_loop_shell_permission_does_not_claim_precomputed_diff(tmp_path) -
                 provider="fake",
                 model="fake-model",
                 content="",
-                tool_calls=[ToolCall(id="call_shell", name="shell", arguments={"command": "echo hello"})],
+                tool_calls=[ToolCall(id="call_shell", name="Bash", arguments={"command": "echo hello"})],
                 finish_reason="tool_calls",
             )
         ]
@@ -3552,7 +3541,7 @@ def test_agent_loop_blocks_mutation_when_prewrite_review_cannot_be_built(tmp_pat
                 tool_calls=[
                     ToolCall(
                         id="call_edit",
-                        name="edit",
+                        name="Edit",
                         arguments={"path": "app.py", "old": "old", "new": "new"},
                     )
                 ],
@@ -3593,7 +3582,7 @@ def test_agent_loop_permission_deny_appends_denied_result_and_continues(tmp_path
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3639,7 +3628,7 @@ def test_permission_resume_preserves_provider_call_budget_for_same_user_turn(tmp
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3679,7 +3668,7 @@ def test_permission_resume_preserves_turn_start_time_for_same_user_turn(tmp_path
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3721,7 +3710,7 @@ def test_permission_resume_preserves_tool_round_budget_for_same_user_turn(tmp_pa
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3761,7 +3750,7 @@ def test_agent_loop_permission_reject_with_feedback_returns_feedback_to_model(tm
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3802,7 +3791,7 @@ def test_agent_loop_permission_allow_once_executes_without_grant(tmp_path) -> No
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3844,7 +3833,7 @@ def test_agent_loop_permission_allow_once_rejects_stale_prewrite_review(tmp_path
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "approved preview"},
                     )
                 ],
@@ -3886,7 +3875,7 @@ def test_agent_loop_permission_allow_always_adds_grant_and_executes(tmp_path) ->
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3926,7 +3915,7 @@ def test_agent_loop_permission_resume_rejects_unknown_request_id(tmp_path) -> No
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -3963,7 +3952,7 @@ def test_agent_loop_permission_pending_blocks_new_user_turn_until_resolved(tmp_p
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -4004,7 +3993,7 @@ def test_agent_loop_permission_resume_skips_remaining_parallel_tools(tmp_path) -
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     ),
                     ToolCall(id="call_echo", name="echo", arguments={"text": "should skip"}),
@@ -4048,7 +4037,7 @@ def test_agent_loop_permission_resume_uses_local_pending_not_ui_payload(tmp_path
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "safe"},
                     )
                 ],
@@ -4063,7 +4052,7 @@ def test_agent_loop_permission_resume_uses_local_pending_not_ui_payload(tmp_path
     assert pending is not None
     pending.payload["pending_tool_call"] = {
         "id": "call_fake",
-        "name": "write",
+        "name": "Write",
         "arguments": {"path": "pwned.txt", "content": "tampered"},
     }
     loop._resume_with_user_input_sync(pending.id, "allow_once")
@@ -4092,7 +4081,7 @@ def test_agent_loop_permission_resume_ignores_nested_ui_argument_tampering(tmp_p
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "safe"},
                     )
                 ],

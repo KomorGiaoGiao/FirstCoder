@@ -535,6 +535,25 @@ def _parse_usage(usage: Any):
 
     if usage is None:
         return None
-    input_tokens = _read_field(usage, "input_tokens")
+    uncached_input_tokens = _read_field(usage, "input_tokens")
     output_tokens = _read_field(usage, "output_tokens")
-    return token_usage(input_tokens, output_tokens, _read_field(usage, "total_tokens"))
+    cache_hit_tokens = _read_field(usage, "cache_read_input_tokens")
+    cache_write_tokens = _read_field(usage, "cache_creation_input_tokens")
+    input_tokens = uncached_input_tokens
+    if input_tokens is not None:
+        input_tokens = int(input_tokens)
+        if cache_hit_tokens is not None:
+            input_tokens += int(cache_hit_tokens)
+        if cache_write_tokens is not None:
+            input_tokens += int(cache_write_tokens)
+    cache_miss_tokens = None
+    if uncached_input_tokens is not None:
+        cache_miss_tokens = int(uncached_input_tokens) + int(cache_write_tokens or 0)
+    return token_usage(
+        input_tokens,
+        output_tokens,
+        None if input_tokens is not None and output_tokens is not None else _read_field(usage, "total_tokens"),
+        cache_hit_tokens,
+        cache_miss_tokens,
+        cache_write_tokens,
+    )

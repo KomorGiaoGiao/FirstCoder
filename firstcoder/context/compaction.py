@@ -279,6 +279,8 @@ class CompactionPipeline:
             if message.role == "assistant" and any(part.kind == "tool_call" for part in message.parts):
                 continue
             for index, part in enumerate(message.parts):
+                if _is_current_task_plan_part(part, view):
+                    continue
                 if not is_old_task_part(part, active_task_hash=active_task_hash):
                     continue
                 if not force_old_task_compaction and not _is_cold_old_task_part(
@@ -304,6 +306,8 @@ class CompactionPipeline:
         router = _make_route_router(preview_chars=self.cold_preview_chars)
         for message in _effective_tail_messages(view):
             for index, part in enumerate(message.parts):
+                if _is_current_task_plan_part(part, view):
+                    continue
                 lifecycle = lifecycle_records.get((message.id, part.id))
                 if not _should_route_compact_l2_part(
                     part,
@@ -368,6 +372,8 @@ class CompactionPipeline:
                 break
 
             part = candidate.message.parts[candidate.part_index]
+            if _is_current_task_plan_part(part, view):
+                continue
             # A preceding candidate may have transformed this part in future
             # refactors.  Re-check before touching durable backing.
             if not _can_archive_l3_part(
@@ -414,7 +420,22 @@ def _clone_view(view: SessionView) -> SessionView:
         messages=[AgentMessage.from_dict(message.to_dict()) for message in view.messages],
         checkpoints=list(view.checkpoints),
         metadata=dict(view.metadata),
+        task_plan=view.task_plan,
     )
+
+
+def _is_current_task_plan_part(part: MessagePart, view: SessionView) -> bool:
+    """保留最新任务状态正文；旧版本仍可按普通历史压缩。"""
+
+    if view.task_plan is None:
+        return False
+    revision = view.task_plan.revision
+    if part.metadata.get("task_plan_revision") == revision:
+        return True
+    if part.metadata.get("tool_name") not in {"task_create", "task_update", "task_revise", "task_list"}:
+        return False
+    data = part.metadata.get("data")
+    return part.metadata.get("ok") is True and isinstance(data, dict) and data.get("revision") == revision
 
 
 def _effective_tail_messages(view: SessionView) -> list[AgentMessage]:

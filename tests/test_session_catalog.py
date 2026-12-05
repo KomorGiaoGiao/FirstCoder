@@ -167,7 +167,7 @@ def test_session_catalog_counts_archives_from_compaction_replacements(tmp_path: 
                         "id": "part_tool",
                         "kind": "tool_result",
                         "content": "large raw output",
-                        "metadata": {"tool_name": "shell"},
+                        "metadata": {"tool_name": "Bash"},
                     }
                 ],
             },

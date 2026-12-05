@@ -49,35 +49,22 @@ def test_builtin_tool_descriptions_are_agent_facing_english(tmp_path):
     )
     descriptions = {definition.name: definition.description for definition in registry.definitions()}
 
-    assert descriptions["view"].startswith("Read a UTF-8 text file")
-    assert "Use this instead of shell commands like cat" in descriptions["view"]
-    assert descriptions["grep"].startswith("Search file contents")
-    assert "literal text" in descriptions["grep"]
-    assert descriptions["apply_patch"].startswith("Apply a structured patch")
-    assert "Prefer this for multi-file edits" in descriptions["apply_patch"]
-    assert descriptions["shell"].startswith("Run a shell command")
-    assert "Prefer dedicated tools" in descriptions["shell"]
+    assert descriptions["Read"].startswith("Read a UTF-8 text file")
+    assert "Use this instead of shell commands like cat" in descriptions["Read"]
+    assert descriptions["Grep"].startswith("Search file contents")
+    assert "literal text" in descriptions["Grep"]
+    assert "apply_patch" not in descriptions
+    assert "prefer Edit" in descriptions["Write"]
+    assert descriptions["Bash"].startswith("Run a shell command")
+    assert "Prefer dedicated tools" in descriptions["Bash"]
     assert "evidence returned to the model" in descriptions["diagnostics"]
 
 
 def test_builtin_registry_contains_read_only_tools(tmp_path):
     registry = create_builtin_registry(tmp_path)
 
-    assert registry.names() == [
-        "ls",
-        "view",
-        "grep",
-        "glob",
-        "tree",
-        "git_status",
-        "git_diff",
-        "git_log",
-        "diagnostics",
-        "think",
-        "read_multi",
-        "ask_user",
-    ]
-    assert [definition.name for definition in registry.definitions()] == registry.names()
+    assert registry.names() == ['ListDir', 'Read', 'Grep', 'Glob', 'tree', 'git_status', 'git_diff', 'git_log', 'diagnostics', 'think', 'read_multi', 'ask_user', 'ToolSearch']
+    assert [definition.name for definition in registry.definitions()] == [name for name in registry.names() if name not in {"tree", "git_log", "read_multi"}]
     assert [tool.name for tool in registry.tools()] == registry.names()
 
 
@@ -85,19 +72,7 @@ def test_builtin_registry_can_hide_ask_user_for_noninteractive_runs(tmp_path):
     registry = create_builtin_registry(tmp_path, include_ask_user=False)
 
     assert "ask_user" not in registry.names()
-    assert registry.names() == [
-        "ls",
-        "view",
-        "grep",
-        "glob",
-        "tree",
-        "git_status",
-        "git_diff",
-        "git_log",
-        "diagnostics",
-        "think",
-        "read_multi",
-    ]
+    assert registry.names() == ['ListDir', 'Read', 'Grep', 'Glob', 'tree', 'git_status', 'git_diff', 'git_log', 'diagnostics', 'think', 'read_multi', 'ToolSearch']
 
 
 def test_each_tool_has_its_own_module():
@@ -131,45 +106,13 @@ def test_each_tool_has_its_own_module():
 def test_builtin_registry_can_include_mutation_tools_when_explicitly_enabled(tmp_path):
     registry = create_builtin_registry(tmp_path, include_mutation_tools=True)
 
-    assert registry.names() == [
-        "ls",
-        "view",
-        "grep",
-        "glob",
-        "tree",
-        "git_status",
-        "git_diff",
-        "git_log",
-        "diagnostics",
-        "think",
-        "read_multi",
-        "ask_user",
-        "write",
-        "edit",
-        "delete",
-        "apply_patch",
-    ]
+    assert registry.names() == ['ListDir', 'Read', 'Grep', 'Glob', 'tree', 'git_status', 'git_diff', 'git_log', 'diagnostics', 'think', 'read_multi', 'ask_user', 'Write', 'Edit', 'ToolSearch']
 
 
 def test_builtin_registry_can_include_network_tools_when_explicitly_enabled(tmp_path):
     registry = create_builtin_registry(tmp_path, include_network_tools=True)
 
-    assert registry.names() == [
-        "ls",
-        "view",
-        "grep",
-        "glob",
-        "tree",
-        "git_status",
-        "git_diff",
-        "git_log",
-        "diagnostics",
-        "think",
-        "read_multi",
-        "ask_user",
-        "fetch",
-        "web_search",
-    ]
+    assert registry.names() == ['ListDir', 'Read', 'Grep', 'Glob', 'tree', 'git_status', 'git_diff', 'git_log', 'diagnostics', 'think', 'read_multi', 'ask_user', 'fetch', 'web_search', 'ToolSearch']
 
 
 def test_builtin_registry_can_keep_fetch_while_hiding_web_search(tmp_path):
@@ -186,22 +129,7 @@ def test_builtin_registry_can_keep_fetch_while_hiding_web_search(tmp_path):
 def test_builtin_registry_can_include_execution_tools_when_explicitly_enabled(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
-    assert registry.names() == [
-        "ls",
-        "view",
-        "grep",
-        "glob",
-        "tree",
-        "git_status",
-        "git_diff",
-        "git_log",
-        "diagnostics",
-        "think",
-        "read_multi",
-        "ask_user",
-        "shell",
-        "python_exec",
-    ]
+    assert registry.names() == ['ListDir', 'Read', 'Grep', 'Glob', 'tree', 'git_status', 'git_diff', 'git_log', 'diagnostics', 'think', 'read_multi', 'ask_user', 'Bash', 'ToolSearch']
 
 
 def test_builtin_registry_includes_process_tools_when_manager_is_supplied(tmp_path):
@@ -212,14 +140,7 @@ def test_builtin_registry_includes_process_tools_when_manager_is_supplied(tmp_pa
         process_manager=manager,
     )
 
-    assert registry.names()[-6:] == [
-        "shell",
-        "python_exec",
-        "process_start",
-        "process_status",
-        "process_logs",
-        "process_stop",
-    ]
+    assert registry.names()[-6:] == ['Bash', 'process_start', 'process_status', 'process_logs', 'process_stop', 'ToolSearch']
 
 
 @pytest.mark.parametrize(
@@ -251,7 +172,7 @@ def test_builtin_tool_definitions_are_generated_from_function_signatures(tmp_pat
     registry = create_builtin_registry(tmp_path)
     definitions = {definition.name: definition for definition in registry.definitions()}
 
-    assert definitions["view"].parameters == {
+    assert definitions["Read"].parameters == {
         "type": "object",
         "properties": {
             "path": {"type": "string"},
@@ -259,9 +180,10 @@ def test_builtin_tool_definitions_are_generated_from_function_signatures(tmp_pat
             "limit": {"type": "integer"},
         },
         "required": ["path"],
+        "additionalProperties": False,
     }
-    assert definitions["grep"].parameters["required"] == ["pattern"]
-    assert definitions["glob"].parameters["required"] == ["pattern"]
+    assert definitions["Grep"].parameters["required"] == ["pattern"]
+    assert definitions["Glob"].parameters["required"] == ["pattern"]
 
 
 def test_registry_returns_error_for_unknown_tool():
@@ -270,7 +192,47 @@ def test_registry_returns_error_for_unknown_tool():
     result = registry.execute("missing_tool", {})
 
     assert result.ok is False
-    assert result.error == "未知工具：missing_tool"
+    assert result.error.startswith("未知工具：missing_tool")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected_fragment"),
+    [
+        ({}, "缺少必需参数: path"),
+        ({"path": "README.md", "cwd": "/tmp"}, "不支持的参数: cwd"),
+        ({"path": 42}, "参数 path 类型错误"),
+    ],
+)
+def test_registry_validates_tool_arguments_before_execution(arguments, expected_fragment):
+    calls = []
+
+    def execute(path: str):
+        calls.append(path)
+        return make_text_result("read", path)
+
+    registry = ToolRegistry(
+        [
+            Tool.from_function(
+                definition=ToolDefinition(
+                    name="read",
+                    description="read",
+                    parameters={
+                        "type": "object",
+                        "properties": {"path": {"type": "string"}},
+                        "required": ["path"],
+                        "additionalProperties": False,
+                    },
+                ),
+                function=execute,
+            )
+        ]
+    )
+
+    result = registry.execute("read", arguments)
+
+    assert result.ok is False
+    assert expected_fragment in result.error
+    assert calls == []
 
 
 def test_session_registry_adds_four_authoritative_task_plan_tools(tmp_path):
@@ -301,13 +263,13 @@ def test_session_registry_rejects_supplied_task_plan_tool_override(
     tmp_path,
     reserved_name: str,
 ) -> None:
-    supplied = Tool(
+    supplied = Tool.from_function(
         definition=ToolDefinition(
             name=reserved_name,
             description="fake",
             parameters={"type": "object", "properties": {}},
         ),
-        executor=lambda: make_text_result(reserved_name, "fake"),
+        function=lambda: make_text_result(reserved_name, "fake"),
     )
 
     with pytest.raises(ValueError, match="reserved"):

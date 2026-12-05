@@ -20,15 +20,15 @@ def test_permission_confirmation_result_round_trips_to_user_input_request() -> N
             UserInputOption(id="allow_once", label="Allow once"),
         ],
     )
-    tool_call = ToolCall(id="call_shell", name="shell", arguments={"command": "pytest tests"})
+    tool_call = ToolCall(id="call_shell", name="Bash", arguments={"command": "pytest tests"})
 
     result = make_permission_confirmation_result(
-        tool_name="shell",
+        tool_name="Bash",
         request=request,
         confirmation=confirmation,
         pending_tool_call=tool_call,
     )
-    pending = user_input_request_from_tool_result(result, tool_call_id="call_perm", tool_name="shell")
+    pending = user_input_request_from_tool_result(result, tool_call_id="call_perm", tool_name="Bash")
 
     assert result.ok is True
     assert result.data["requires_user_input"] is True
@@ -36,7 +36,7 @@ def test_permission_confirmation_result_round_trips_to_user_input_request() -> N
     assert result.data["permission_request_id"] == "perm_1"
     assert result.data["pending_tool_call"] == {
         "id": "call_shell",
-        "name": "shell",
+        "name": "Bash",
         "arguments": {"command": "pytest tests"},
     }
     assert pending is not None
@@ -51,7 +51,7 @@ def test_permission_denied_result_has_structured_failure_data() -> None:
     request = PermissionRequest(id="perm_1", action=PermissionAction.WRITE_PATH, target="README.md")
     decision = PermissionDecision(kind=PermissionDecisionKind.DENY, reason="用户拒绝了权限请求。")
 
-    result = make_permission_denied_result(tool_name="write", request=request, decision=decision)
+    result = make_permission_denied_result(tool_name="Write", request=request, decision=decision)
 
     assert result.ok is False
     assert result.error == "用户拒绝了权限请求。"

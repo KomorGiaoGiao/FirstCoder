@@ -94,7 +94,7 @@ def test_benchmark_completion_gate_requires_validation_after_mutation(tmp_path) 
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "result.txt", "content": "done"},
                 )
             ),
@@ -102,7 +102,7 @@ def test_benchmark_completion_gate_requires_validation_after_mutation(tmp_path) 
             _tool_response(
                 ToolCall(
                     id="call_verify",
-                    name="shell",
+                    name="Bash",
                     arguments={"command": "pytest -q"},
                 )
             ),
@@ -130,14 +130,14 @@ def test_benchmark_completion_gate_skips_after_post_mutation_validation(tmp_path
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "result.txt", "content": "done"},
                 )
             ),
             _tool_response(
                 ToolCall(
                     id="call_verify",
-                    name="shell",
+                    name="Bash",
                     arguments={"command": "pytest -q"},
                 )
             ),
@@ -168,21 +168,21 @@ def test_benchmark_completion_gate_requires_final_probe_of_explicit_url_target(t
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "hello.html", "content": "hello world"},
                 )
             ),
             _tool_response(
                 ToolCall(
                     id="call_target_probe",
-                    name="shell",
+                    name="Bash",
                     arguments={"command": "curl http://server:8080/hello.html"},
                 )
             ),
             _tool_response(
                 ToolCall(
                     id="call_cleanup",
-                    name="shell",
+                    name="Bash",
                     arguments={"command": "rm -f scratch.tmp; curl http://server:8080/"},
                 )
             ),
@@ -190,7 +190,7 @@ def test_benchmark_completion_gate_requires_final_probe_of_explicit_url_target(t
             _tool_response(
                 ToolCall(
                     id="call_final_target_probe",
-                    name="shell",
+                    name="Bash",
                     arguments={
                         "command": (
                             "test \"$(curl --fail http://server:8080/hello.html)\" "
@@ -224,14 +224,14 @@ def test_benchmark_completion_gate_treats_http_404_output_as_failed_validation(t
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "hello.html", "content": "hello world"},
                 )
             ),
             _tool_response(
                 ToolCall(
                     id="call_bad_probe",
-                    name="shell",
+                    name="Bash",
                     arguments={
                         "command": (
                             "curl -s -o /dev/null -w 'HTTP_%{http_code}' "
@@ -251,7 +251,7 @@ def test_benchmark_completion_gate_treats_http_404_output_as_failed_validation(t
 
     assert result.content == "目标仍返回 HTTP 404，不能宣称完成"
     assert _has_completion_instruction(provider.requests[3])
-    assert "most recent validation (shell) failed" in _system_text(provider.requests[3])
+    assert "most recent validation (Bash) failed" in _system_text(provider.requests[3])
 
 
 def test_benchmark_completion_gate_accepts_explicitly_expected_http_404(tmp_path) -> None:
@@ -266,14 +266,14 @@ def test_benchmark_completion_gate_accepts_explicitly_expected_http_404(tmp_path
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "removed.html", "content": "removed"},
                 )
             ),
             _tool_response(
                 ToolCall(
                     id="call_expected_404",
-                    name="shell",
+                    name="Bash",
                     arguments={
                         "command": (
                             "test \"$(curl -s -o /dev/null -w '%{http_code}' "
@@ -312,14 +312,14 @@ def test_benchmark_completion_gate_rejects_asserted_state_that_conflicts_with_ex
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "hello.html", "content": "hello world"},
                 )
             ),
             _tool_response(
                 ToolCall(
                     id="call_wrong_final_assertion",
-                    name="shell",
+                    name="Bash",
                     arguments={
                         "command": (
                             "test \"$(curl -s -o /dev/null -w '%{http_code}' "
@@ -357,14 +357,14 @@ def test_benchmark_completion_gate_uses_final_target_assertion_within_one_script
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "hello.html", "content": "hello world"},
                 )
             ),
             _tool_response(
                 ToolCall(
                     id="call_mixed_final_state",
-                    name="shell",
+                    name="Bash",
                     arguments={
                         "command": (
                             "response=$(curl --fail http://server:8080/hello.html)\n"
@@ -413,7 +413,7 @@ def test_benchmark_runtime_hides_and_rejects_web_search(tmp_path) -> None:
         calls.append(query)
         return make_text_result("web_search", "unexpected")
 
-    tool = Tool(
+    tool = Tool.from_function(
         definition=ToolDefinition(
             name="web_search",
             description="Search the web",
@@ -423,7 +423,7 @@ def test_benchmark_runtime_hides_and_rejects_web_search(tmp_path) -> None:
                 "required": ["query"],
             },
         ),
-        executor=execute,
+        function=execute,
     )
     session = _benchmark_session(
         tmp_path,
@@ -469,7 +469,7 @@ def test_benchmark_completion_gate_runs_at_most_once_after_failed_validation(tmp
             _tool_response(
                 ToolCall(
                     id="call_verify",
-                    name="shell",
+                    name="Bash",
                     arguments={"command": "pytest -q"},
                 )
             ),
@@ -490,7 +490,7 @@ def test_benchmark_completion_gate_runs_at_most_once_after_failed_validation(tmp
 def test_benchmark_completion_gate_rechecks_once_after_post_gate_mutation(tmp_path) -> None:
     def execute(command: str) -> ToolResult:
         return ToolResult(
-            name="shell",
+            name="Bash",
             ok=True,
             content="HTTP_404",
             data={
@@ -512,7 +512,7 @@ def test_benchmark_completion_gate_rechecks_once_after_post_gate_mutation(tmp_pa
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "hello.html", "content": "hello world"},
                 )
             ),
@@ -520,7 +520,7 @@ def test_benchmark_completion_gate_rechecks_once_after_post_gate_mutation(tmp_pa
             _tool_response(
                 ToolCall(
                     id="call_cleanup",
-                    name="shell",
+                    name="Bash",
                     arguments={
                         "command": (
                             "rm -f /srv/www/hello.html; "
@@ -573,7 +573,7 @@ def test_benchmark_completion_gate_has_streaming_parity(tmp_path) -> None:
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "result.txt", "content": "done"},
                 ),
                 provider="fake-stream",
@@ -587,7 +587,7 @@ def test_benchmark_completion_gate_has_streaming_parity(tmp_path) -> None:
             _tool_response(
                 ToolCall(
                     id="call_verify",
-                    name="shell",
+                    name="Bash",
                     arguments={"command": "pytest -q"},
                 ),
                 provider="fake-stream",
@@ -625,7 +625,7 @@ def test_permission_resume_observes_mutation_for_completion_gate(tmp_path) -> No
             _tool_response(
                 ToolCall(
                     id="call_write",
-                    name="write",
+                    name="Write",
                     arguments={"path": "result.txt", "content": "done"},
                 )
             ),
@@ -633,7 +633,7 @@ def test_permission_resume_observes_mutation_for_completion_gate(tmp_path) -> No
             _tool_response(
                 ToolCall(
                     id="call_verify",
-                    name="shell",
+                    name="Bash",
                     arguments={"command": "pytest -q"},
                 )
             ),
@@ -663,7 +663,7 @@ def test_stagnation_warns_then_blocks_fourth_identical_failure(tmp_path) -> None
                 _tool_response(
                     ToolCall(
                         id=f"call_probe_{index}",
-                        name="shell",
+                        name="Bash",
                         arguments={"command": "probe"},
                     )
                 )
@@ -695,11 +695,11 @@ def test_stagnation_resets_on_new_user_turn(tmp_path) -> None:
     provider = FakeProvider(
         [
             _tool_response(
-                ToolCall(id="call_1", name="shell", arguments={"command": "probe"})
+                ToolCall(id="call_1", name="Bash", arguments={"command": "probe"})
             ),
             _text_response("第一轮结束"),
             _tool_response(
-                ToolCall(id="call_2", name="shell", arguments={"command": "probe"})
+                ToolCall(id="call_2", name="Bash", arguments={"command": "probe"})
             ),
             _text_response("第二轮结束"),
         ]
@@ -724,7 +724,7 @@ def test_running_background_job_triggers_completion_gate(tmp_path) -> None:
     def execute(command: str) -> ToolResult:
         started.set()
         release.wait(5)
-        return make_text_result("shell", f"done:{command}")
+        return make_text_result("Bash", f"done:{command}")
 
     try:
         session = _benchmark_session(
@@ -737,7 +737,7 @@ def test_running_background_job_triggers_completion_gate(tmp_path) -> None:
                 _tool_response(
                     ToolCall(
                         id="call_background",
-                        name="shell",
+                        name="Bash",
                         arguments={
                             "command": "serve",
                             "run_in_background": True,
@@ -775,7 +775,7 @@ def test_background_status_polling_uses_independent_non_blocking_rule() -> None:
     result = make_text_result(
         "background_status",
         "bg_0001: shell -> running",
-        job={"job_id": "bg_0001", "tool_name": "shell", "status": "running"},
+        job={"job_id": "bg_0001", "tool_name": "Bash", "status": "running"},
     )
 
     assert guard.observe(call, result) is None
@@ -791,11 +791,11 @@ def test_git_diff_does_not_reset_stagnation_failure_chain() -> None:
     guard = StagnationGuard()
     failed_call = ToolCall(
         id="call_probe",
-        name="shell",
+        name="Bash",
         arguments={"command": "probe"},
     )
     failed_result = ToolResult(
-        name="shell",
+        name="Bash",
         ok=False,
         content="probe failed",
         error="probe failed",
@@ -929,7 +929,7 @@ def test_interactive_runtime_still_exposes_registered_ask_user(tmp_path) -> None
 def _successful_validation_tool() -> Tool:
     def execute(command: str) -> ToolResult:
         return ToolResult(
-            name="shell",
+            name="Bash",
             ok=True,
             content="3 passed",
             data={
@@ -946,7 +946,7 @@ def _successful_validation_tool() -> Tool:
 def _failed_validation_tool() -> Tool:
     def execute(command: str) -> ToolResult:
         return ToolResult(
-            name="shell",
+            name="Bash",
             ok=False,
             content="1 failed",
             data={
@@ -964,7 +964,7 @@ def _failed_validation_tool() -> Tool:
 def _http_probe_tool() -> Tool:
     def execute(command: str) -> ToolResult:
         return ToolResult(
-            name="shell",
+            name="Bash",
             ok=True,
             content="HTTP_404",
             data={
@@ -982,7 +982,7 @@ def _counting_failed_shell(counter: dict[str, int]) -> Tool:
     def execute(command: str) -> ToolResult:
         counter["calls"] = counter.get("calls", 0) + 1
         return ToolResult(
-            name="shell",
+            name="Bash",
             ok=False,
             content="probe failed",
             data={
@@ -998,9 +998,9 @@ def _counting_failed_shell(counter: dict[str, int]) -> Tool:
 
 
 def _shell_tool(executor) -> Tool:
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
-            name="shell",
+            name="Bash",
             description="测试 shell",
             parameters={
                 "type": "object",
@@ -1008,7 +1008,7 @@ def _shell_tool(executor) -> Tool:
                 "required": ["command"],
             },
         ),
-        executor=executor,
+        function=executor,
     )
 
 
@@ -1018,7 +1018,7 @@ def _named_tool(
     *,
     params: tuple[str, ...] = ("command",),
 ) -> Tool:
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name=name,
             description=f"测试 {name}",
@@ -1028,7 +1028,7 @@ def _named_tool(
                 "required": [params[0]],
             },
         ),
-        executor=executor,
+        function=executor,
     )
 
 

@@ -38,33 +38,6 @@ from firstcoder.tools.types import ToolResult, make_error_result
 from firstcoder.tools.delegate import role_allows_background, role_requires_worktree
 from firstcoder.agent.worktree import WorktreeManager
 
-PARALLEL_READONLY_TOOL_NAMES = frozenset(
-    {
-        "ls",
-        "view",
-        "grep",
-        "glob",
-        "tree",
-        "read_multi",
-        "git_status",
-        "git_diff",
-        "git_log",
-    }
-)
-BYPASS_PARALLEL_TOOL_NAMES = PARALLEL_READONLY_TOOL_NAMES | frozenset(
-    {
-        "write",
-        "edit",
-        "delete",
-        "apply_patch",
-        "shell",
-        "python_exec",
-        "fetch",
-        "web_search",
-    }
-)
-
-
 @dataclass(frozen=True, slots=True)
 class ToolExecutionEvent:
     """Runtime-visible tool activity event.
@@ -102,7 +75,7 @@ class _PermissionPreparation:
     permission_request: PermissionRequest | None = None
 
 
-class ToolExecutor:
+class ToolBatchExecutor:
     """Execute tool batches for one AgentSession."""
 
     def __init__(
@@ -149,6 +122,16 @@ class ToolExecutor:
         while index < len(tool_calls):
             self._check_cancelled()
             tool_call = tool_calls[index]
+            try:
+                self.session.tool_registry.validate(tool_call.name, tool_call.arguments)
+            except ValueError as exc:
+                result = make_error_result(tool_call.name, str(exc), **(
+                    {"mcp_activation_required": True} if tool_call.name.startswith("mcp__")
+                    and not self.session.tool_registry.is_visible(tool_call.name) else {}))
+                self._emit_event("denied", tool_call, result=result)
+                self._record_result(tool_call, result, state=state)
+                index += 1
+                continue
             validation_error = (
                 self._validate_tool_call(tool_call)
                 if self._validate_tool_call is not None
@@ -487,15 +470,15 @@ class ToolExecutor:
         if tool_call.id in self._background_request:
             # 请求后台化的调用不能被并行只读批次吞掉；它要走单独的后台调度分支。
             return False
-        if tool_call.name not in self.parallel_tool_names_for_current_mode():
+        tool = self.session.tool_registry.get(tool_call.name)
+        if tool is None or tool.capability != "read" or tool.persistent_effect:
+            return False
+        try:
+            self.session.tool_registry.validate(tool_call.name, tool_call.arguments)
+        except ValueError:
             return False
         preflight = self.session.preflight_tool_call_permission(tool_call)
         return preflight is None or preflight.decision.kind == PermissionDecisionKind.ALLOW
-
-    def parallel_tool_names_for_current_mode(self) -> frozenset[str]:
-        if self.session.permission_manager is not None and self.session.permission_manager.mode == PermissionMode.BYPASS:
-            return BYPASS_PARALLEL_TOOL_NAMES
-        return PARALLEL_READONLY_TOOL_NAMES
 
     def requires_prewrite_review(self, tool_call: ToolCall) -> bool:
         manager = self.session.permission_manager
@@ -550,7 +533,7 @@ class ToolExecutor:
         Permission has already been confirmed ALLOW by ``can_execute_in_parallel``
         before reaching this method.  Use ``execute_tool_call_after_permission_
         confirmation`` to skip the redundant permission re-check inside the
-        PermissionAwareToolRegistry and go straight to the underlying executor.
+        registry; schema validation and cancellation still apply.
         """
 
         self._check_cancelled()

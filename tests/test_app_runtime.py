@@ -233,9 +233,9 @@ def test_agent_chat_runner_records_tool_call_and_result_display_lines(tmp_path) 
         session_id="sess_tools",
         agents_md="",
         tools=[
-            Tool(
+            Tool.from_function(
                 definition=ToolCallEchoDefinition(),
-                executor=lambda path: make_text_result("echo_path", f"read {path}"),
+                function=lambda path: make_text_result("echo_path", f"read {path}"),
             )
         ],
     )
@@ -271,9 +271,9 @@ def test_agent_chat_runner_forwards_tool_execution_events(tmp_path) -> None:
         session_id="sess_tool_events",
         agents_md="",
         tools=[
-            Tool(
+            Tool.from_function(
                 definition=ToolCallEchoDefinition(),
-                executor=lambda path: make_text_result("echo_path", f"read {path}"),
+                function=lambda path: make_text_result("echo_path", f"read {path}"),
             )
         ],
     )
@@ -407,7 +407,7 @@ def test_agent_chat_runner_can_resume_permission_confirmation(tmp_path) -> None:
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -427,7 +427,7 @@ def test_agent_chat_runner_can_resume_permission_confirmation(tmp_path) -> None:
     assert (tmp_path / "README.md").read_text(encoding="utf-8") == "hello"
     assert runner.last_pending_input is None
     assert runner.last_display_lines == [
-        "Tool result: write success: 已写入文件：README.md",
+        "Tool result: Write success: 已写入文件：README.md",
         "写好了",
     ]
     assert runner._active_cancellation_token is None
@@ -450,7 +450,7 @@ def test_agent_chat_runner_reuses_pending_loop_budget_on_permission_resume(tmp_p
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -634,7 +634,7 @@ async def test_agent_chat_runner_streaming_resume_rebinds_live_event_handlers(tm
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -695,7 +695,7 @@ async def test_agent_chat_runner_streaming_resume_permission_uses_streaming(tmp_
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -740,7 +740,7 @@ async def test_agent_chat_runner_streaming_reuses_pending_loop_budget_on_resume(
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],

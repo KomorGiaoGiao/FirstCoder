@@ -13,7 +13,7 @@ def test_review_card_highlights_additions_and_removals(tmp_path) -> None:
         tmp_path,
         ToolCall(
             id="call_edit",
-            name="edit",
+            name="Edit",
             arguments={"path": "app.py", "old": "old", "new": "new"},
         ),
     )
@@ -64,7 +64,7 @@ def test_review_card_can_collapse_every_file(tmp_path) -> None:
     (tmp_path / "app.py").write_text("old\n", encoding="utf-8")
     review = build_prewrite_review(
         tmp_path,
-        ToolCall(id="call_edit", name="edit", arguments={"path": "app.py", "old": "old", "new": "new"}),
+        ToolCall(id="call_edit", name="Edit", arguments={"path": "app.py", "old": "old", "new": "new"}),
     )
 
     rendered = render_prewrite_review(review.to_payload(), expanded_paths=set(), expand_first=False)
@@ -85,7 +85,7 @@ def test_review_commands_select_known_paths_and_expansion_modes() -> None:
 def test_review_card_surfaces_planning_error() -> None:
     rendered = render_prewrite_review(
         {
-            "tool_name": "edit",
+            "tool_name": "Edit",
             "files": [],
             "summary": {"added_lines": 0, "removed_lines": 0},
             "error": "文件已变化",

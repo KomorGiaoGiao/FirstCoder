@@ -52,8 +52,8 @@ def test_share_service_does_not_export_full_tool_result_by_default(tmp_path: Pat
     writer = SessionEventWriter(store=store, session_id="sess_test")
     writer.append_session_created(title="tools")
     writer.append_tool_result(
-        tool_call=ToolCall(id="call_1", name="shell", arguments={}),
-        result=ToolResult(name="shell", ok=True, content="secret output TOKEN=abc"),
+        tool_call=ToolCall(id="call_1", name="Bash", arguments={}),
+        result=ToolResult(name="Bash", ok=True, content="secret output TOKEN=abc"),
     )
 
     path = SessionShareService(store).export_markdown("sess_test")
@@ -68,8 +68,8 @@ def test_share_service_can_include_bounded_tool_results(tmp_path: Path) -> None:
     writer = SessionEventWriter(store=store, session_id="sess_test")
     writer.append_session_created(title="tools")
     writer.append_tool_result(
-        tool_call=ToolCall(id="call_1", name="shell", arguments={}),
-        result=ToolResult(name="shell", ok=True, content="line " * 200),
+        tool_call=ToolCall(id="call_1", name="Bash", arguments={}),
+        result=ToolResult(name="Bash", ok=True, content="line " * 200),
     )
 
     path = SessionShareService(store).export_markdown(
@@ -100,7 +100,7 @@ def test_share_service_does_not_read_archive_raw_content(tmp_path: Path) -> None
                         "kind": "tool_result",
                         "content": "[Tool result archived]\narchive_id=ar_1",
                         "metadata": {
-                            "tool_name": "shell",
+                            "tool_name": "Bash",
                             "ok": True,
                             "archive_id": "ar_1",
                             "summary": "shell 输出过大，已归档。",

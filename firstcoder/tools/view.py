@@ -50,4 +50,4 @@ def create_view_tool(root: str | Path, *, access: SandboxAccess | None = None) -
             total_lines=len(lines),
         )
 
-    return with_read_permission(tool_from_function(view), reason="读取文件需要权限检查。")
+    return with_read_permission(tool_from_function(view, name="Read"), reason="读取文件需要权限检查。")

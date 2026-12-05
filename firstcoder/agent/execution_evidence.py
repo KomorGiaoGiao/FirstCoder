@@ -16,7 +16,7 @@ from firstcoder.agent.background import STATUS_FAILED, STATUS_RUNNING, Backgroun
 from firstcoder.providers.types import ToolCall
 from firstcoder.tools.types import ToolResult
 
-MUTATION_TOOL_NAMES = frozenset({"write", "edit", "apply_patch", "delete"})
+MUTATION_TOOL_NAMES = frozenset({"Write", "Edit", "apply_patch", "delete"})
 VALIDATION_TOOL_NAMES = frozenset({"diagnostics", "review"})
 PROCESS_MUTATION_TOOL_NAMES = frozenset({"process_start", "process_stop"})
 
@@ -256,7 +256,7 @@ class ExecutionEvidence:
         elif (
             self.last_validation_ok
             and self.explicit_validation_targets
-            and self.last_validation_tool in {"shell", "python_exec"}
+            and self.last_validation_tool in {"Bash", "python_exec"}
             and not self.last_validation_assertive
         ):
             reasons.append(
@@ -295,7 +295,7 @@ class ExecutionEvidence:
     def _missing_explicit_validation_targets(self) -> tuple[str, ...]:
         if not self.explicit_validation_targets:
             return ()
-        if self.last_validation_tool not in {"shell", "python_exec"}:
+        if self.last_validation_tool not in {"Bash", "python_exec"}:
             return ()
         command = self.last_validation_command or ""
         if _BROAD_VALIDATION_COMMAND_RE.search(command):
@@ -305,7 +305,7 @@ class ExecutionEvidence:
     def _missing_explicit_validation_expectations(self) -> tuple[str, ...]:
         if not self.explicit_validation_expectations:
             return ()
-        if self.last_validation_tool not in {"shell", "python_exec"}:
+        if self.last_validation_tool not in {"Bash", "python_exec"}:
             return ()
         command = self.last_validation_command or ""
         if _BROAD_VALIDATION_COMMAND_RE.search(command):
@@ -323,7 +323,7 @@ class ExecutionEvidence:
 def is_validation_call(tool_call: ToolCall) -> bool:
     if tool_call.name in VALIDATION_TOOL_NAMES:
         return True
-    if tool_call.name not in {"shell", "python_exec"}:
+    if tool_call.name not in {"Bash", "python_exec"}:
         return False
     command = _command_text(tool_call)
     return bool(
@@ -344,7 +344,7 @@ def is_mutation_result(tool_call: ToolCall, result: ToolResult) -> bool:
         return True
     if tool_call.name == "git_diff":
         return _has_real_diff(result)
-    if tool_call.name not in {"shell", "python_exec"}:
+    if tool_call.name not in {"Bash", "python_exec"}:
         return False
     command = _command_text(tool_call)
     return bool(command and _MUTATION_COMMAND_RE.search(command))

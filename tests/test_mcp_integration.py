@@ -12,7 +12,7 @@ from firstcoder.permissions.manager import PermissionManager
 from firstcoder.permissions.policy import DefaultPermissionPolicy
 from firstcoder.permissions.types import PermissionConfirmationChoice
 from firstcoder.permissions.types import PermissionDecisionKind
-from firstcoder.tools.permission_registry import PermissionAwareToolRegistry
+from tests.tool_helpers import permissioned_registry
 from firstcoder.tools.registry import ToolRegistry
 
 
@@ -35,7 +35,7 @@ def test_stdio_echo_tool_requires_confirmation_then_executes_after_explicit_allo
 
         tool = adapt_mcp_tool(manager, "echo", discovered)
         permissions = PermissionManager(policy=DefaultPermissionPolicy(tmp_path))
-        registry = PermissionAwareToolRegistry(ToolRegistry([tool]), permissions)
+        registry = permissioned_registry(ToolRegistry([tool]), permissions)
 
         paused = registry.execute("mcp__echo__echo", {"message": "hello MCP"})
 
@@ -49,7 +49,7 @@ def test_stdio_echo_tool_requires_confirmation_then_executes_after_explicit_allo
         allowed = permissions.resolve_confirmation(request, PermissionConfirmationChoice.ALLOW_ONCE.value)
         assert allowed.kind == PermissionDecisionKind.ALLOW
 
-        result = registry.execute_without_permission_check("mcp__echo__echo", arguments)
+        result = registry.execute("mcp__echo__echo", arguments, authorized=True)
 
         assert result.ok is True
         assert result.content == "hello MCP"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Collection, Protocol
+from typing import Collection
 
 from firstcoder.context.runtime_state import SessionRuntimeState
 from firstcoder.context.store import JsonlSessionStore
@@ -14,7 +14,6 @@ from firstcoder.permissions.manager import PermissionManager
 from firstcoder.planning.service import TaskPlanService
 from firstcoder.skills.models import SkillCatalog
 from firstcoder.tools.load_skill import create_load_skill_tool
-from firstcoder.tools.permission_registry import PermissionAwareToolRegistry
 from firstcoder.tools.retrieve_archive import create_retrieve_archive_tool
 from firstcoder.tools.registry import ToolRegistry
 from firstcoder.tools.task_boundary import create_task_boundary_tool
@@ -23,20 +22,6 @@ from firstcoder.tools.task_list import create_task_list_tool
 from firstcoder.tools.task_revise import create_task_revise_tool
 from firstcoder.tools.task_update import create_task_update_tool
 from firstcoder.tools.types import Tool
-
-
-class ToolRegistryLike(Protocol):
-    """AgentSession 需要的工具注册表最小接口。"""
-
-    def register(self, tool: Tool) -> None: ...
-
-    def definitions(self): ...
-
-    def names(self) -> list[str]: ...
-
-    def tools(self) -> list[Tool]: ...
-
-    def execute(self, name: str, arguments=None): ...
 
 
 def create_session_tool_registry(
@@ -53,7 +38,7 @@ def create_session_tool_registry(
     store: JsonlSessionStore | None = None,
     writer: SessionEventWriter | None = None,
     skill_catalog: SkillCatalog | None = None,
-) -> ToolRegistryLike:
+) -> ToolRegistry:
     """创建单个会话专用的工具注册表。
 
     `task_boundary` 依赖当前会话的 `SessionRuntimeState`，不能放进无状态默认工具集。
@@ -78,7 +63,10 @@ def create_session_tool_registry(
     conflicting = next((tool.name for tool in supplied_tools if tool.name in reserved_names), None)
     if conflicting is not None:
         raise ValueError(f"{conflicting} is a reserved session-scoped tool name")
-    registry = ToolRegistry(supplied_tools)
+    registry = ToolRegistry(supplied_tools, permission_manager=permission_manager)
+    for tool in registry.tools():
+        if tool.name.startswith("mcp__"):
+            tool.should_defer = True
     if "task_boundary" not in registry.names():
         registry.register(create_task_boundary_tool(state, service=boundary_service))
     if (store is None) != (writer is None):
@@ -106,6 +94,4 @@ def create_session_tool_registry(
                 current_turn=current_turn or (lambda: 0),
             )
         )
-    if permission_manager is not None:
-        return PermissionAwareToolRegistry(registry, permission_manager)
     return registry

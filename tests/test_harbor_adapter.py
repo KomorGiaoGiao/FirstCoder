@@ -15,6 +15,7 @@ from benchmark.harbor.shared.firstcoder_agent import (  # noqa: E402
     _attachment_discovery_command,
     _catalog_bootstrap_command,
     _catalog_bootstrap_script,
+    _default_source_dir,
     _install_command,
 )
 from benchmark.harbor.aider_polyglot.aider_feedback_trial import (  # noqa: E402
@@ -25,6 +26,13 @@ from benchmark.harbor.aider_polyglot.aider_feedback_trial import (  # noqa: E402
     should_request_feedback_round,
 )
 from benchmark.harbor.aider_polyglot.aider_feedback_plugin import AiderFeedbackPlugin  # noqa: E402
+
+
+def test_harbor_agent_discovers_repository_source_root() -> None:
+    source = _default_source_dir()
+
+    assert source == Path(__file__).resolve().parents[1]
+    assert (source / "pyproject.toml").is_file()
 
 
 def test_harbor_agent_builds_quoted_firstcoder_benchmark_command(tmp_path: Path) -> None:
@@ -76,6 +84,31 @@ def test_harbor_catalog_bootstrap_writes_parseable_standard_config(tmp_path: Pat
     assert '[providers."Yuren"]' in config
     assert '[models."Yuren/gpt-test"]' in config
     assert "vision = true" in config
+
+
+@pytest.mark.parametrize("configured_bundle", [None, "/custom trust/ca.pem"])
+def test_harbor_agent_exports_ca_bundle_without_overriding_custom_trust(
+    monkeypatch: pytest.MonkeyPatch,
+    configured_bundle: str | None,
+) -> None:
+    import certifi
+    from benchmark.harbor.shared import firstcoder_agent as adapter
+
+    monkeypatch.setattr(adapter, "_venv_python", lambda: sys.executable)
+    env = {key: value for key, value in os.environ.items() if key != "SSL_CERT_FILE"}
+    if configured_bundle is not None:
+        env["SSL_CERT_FILE"] = configured_bundle
+    probe = 'python -c \'import os; print(os.environ.get("SSL_CERT_FILE", ""))\''
+    result = subprocess.run(
+        ["bash", "-c", adapter._tls_env_command() + probe.replace("python", sys.executable, 1)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == (configured_bundle or certifi.where())
 
 
 def test_harbor_agent_passes_reasoning_effort_to_firstcoder(tmp_path: Path) -> None:
@@ -252,6 +285,8 @@ def test_harbor_agent_rejects_invalid_turn_timeout(tmp_path: Path) -> None:
 def test_harbor_install_prefers_a_suitable_existing_python() -> None:
     command = _install_command("/installed-agent/firstcoder-src")
 
+    assert 'RUNTIME_PYTHON=/opt/firstcoder-python-runtime/bin/python3.11' in command
+    assert 'RUNTIME_PYTHON=/opt/firstcoder-cache/python-runtime-linux-amd64/bin/python3.11' in command
     assert "for candidate in python3.12 python3.11 python3" in command
     assert "sys.version_info < (3, 11)" in command
     assert '--python "$PYTHON_BIN" --clear' in command
@@ -332,6 +367,49 @@ def test_harbor_agent_bootstraps_python_311_before_installing(tmp_path: Path) ->
     assert '"$1" -m venv "$venv_probe/test-venv"' in command
     assert "for candidate in python3.12 python3.11 python3; do" in command
     assert '"$candidate" -c "import sys; raise SystemExit(sys.version_info < (3, 11))"' in command
+
+
+def test_harbor_agent_uses_mounted_python_before_package_manager(tmp_path: Path) -> None:
+    runtime_bin = tmp_path / "python-runtime" / "bin"
+    runtime_bin.mkdir(parents=True)
+    (runtime_bin / "python3.11").symlink_to(sys.executable)
+    agent = FirstCoderHarborAgent(logs_dir=tmp_path)
+
+    result = subprocess.run(
+        ["bash", "-c", agent._python_setup_command(runtime_dir=runtime_bin.parent)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": "/usr/bin:/bin"},
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_harbor_agent_falls_back_to_python_runtime_in_shared_cache(tmp_path: Path) -> None:
+    runtime_bin = tmp_path / "python-runtime" / "bin"
+    runtime_bin.mkdir(parents=True)
+    (runtime_bin / "python3.11").symlink_to(sys.executable)
+    agent = FirstCoderHarborAgent(logs_dir=tmp_path)
+
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            agent._python_setup_command(
+                runtime_dir=tmp_path / "missing-runtime",
+                cache_runtime_dir=runtime_bin.parent,
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": "/usr/bin:/bin"},
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "using mounted Python runtime" in result.stderr
+    assert str(runtime_bin / "python3.11") in result.stderr
 
 
 def test_harbor_python_bootstrap_fails_clearly_without_supported_package_manager(tmp_path: Path) -> None:

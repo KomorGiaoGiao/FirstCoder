@@ -10,10 +10,10 @@ from __future__ import annotations
 from firstcoder.tools.types import Tool
 
 TOOL_DESCRIPTIONS: dict[str, str] = {
-    "ls": ("List entries in a workspace directory. Use for quick directory inspection; " "returns names and file/dir types, not file contents."),
-    "view": ("Read a UTF-8 text file by line range. Use this instead of shell commands " "like cat, head, tail, or sed when inspecting file contents."),
-    "grep": ("Search file contents for literal text inside the workspace. Use this to " "find symbols, strings, and call sites before editing."),
-    "glob": ("Find workspace paths with a glob pattern. Use this to locate files by name " "or extension; use grep when you need to search file contents."),
+    "ListDir": ("List entries in a workspace directory. Use for quick directory inspection; " "returns names and file/dir types, not file contents."),
+    "Read": ("Read a UTF-8 text file by line range. Use this instead of shell commands " "like cat, head, tail, or sed when inspecting file contents."),
+    "Grep": ("Search file contents for literal text inside the workspace. Use this to " "find symbols, strings, and call sites before editing."),
+    "Glob": ("Find workspace paths with a glob pattern. Use this to locate files by name " "or extension; use grep when you need to search file contents."),
     "tree": ("Show a bounded directory tree. Use this for orientation when you need the " "project layout, not for reading file contents."),
     "git_status": ("Show concise git working tree status. Use before or after edits to see " "changed files without reading diffs."),
     "git_diff": ("Show unstaged or staged git diff. Use to review pending changes before " "summarizing, testing, or committing."),
@@ -22,15 +22,15 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "think": ("Record brief private scratch reasoning without touching the filesystem. Use " "sparingly for planning or debugging; do not put long user-facing narration here."),
     "read_multi": ("Read multiple UTF-8 text files in one call with a shared output budget. Use " "when several known files are needed together."),
     "ask_user": ("Ask the user for required information and pause the turn. Use only when the " "answer cannot be safely discovered from the workspace or commands."),
-    "write": ("Write a UTF-8 text file in the workspace. Use for new files or full-file " "replacement; prefer edit or apply_patch for targeted changes."),
-    "edit": ("Replace a specific UTF-8 text snippet in one workspace file. Use for precise " "single-file edits after reading the target file."),
+    "Write": ("Write a UTF-8 text file in the workspace. Use for new files or full-file " "replacement; prefer Edit for targeted changes."),
+    "Edit": ("Replace a specific UTF-8 text snippet in one workspace file. Use for precise " "single-file edits after reading the target file."),
     "delete": ("Delete a workspace file or directory. Use only when deletion is explicitly " "required; directories require recursive=true."),
     "apply_patch": ("Apply a structured patch to add, update, delete, or move text files. Prefer " "this for multi-file edits or changes where patch review matters."),
-    "shell": (
+    "Bash": (
         "Run a shell command in the workspace for validation, project scripts, and "
         "data/toolchain inspection. Prefer dedicated tools for ordinary reading, "
         "searching, and editing. Use shell to run tests across languages (pytest, "
-        "npm/pnpm/yarn test, go test, cargo test, make test), inspect SQLite files "
+        "npm/pnpm/yarn test, go test, cargo test, make test). Run short Python scripts through the installed interpreter. Inspect SQLite files "
         "with sqlite3 or Python sqlite3, process XLSX files with Python/openpyxl, "
         "and apply ordered patch stacks with git apply before verifying outputs."
     ),
@@ -66,5 +66,5 @@ def apply_agent_tool_description(tool: Tool) -> Tool:
 
     description = TOOL_DESCRIPTIONS.get(tool.name)
     if description:
-        tool.definition.description = description
+        tool.description = description
     return tool

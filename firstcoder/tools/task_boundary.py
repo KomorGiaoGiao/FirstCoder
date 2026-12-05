@@ -82,7 +82,7 @@ def create_task_boundary_tool(
         )
 
     return apply_agent_tool_description(
-        Tool(
+        Tool.from_function(
             definition=ToolDefinition(
                 name="task_boundary",
                 description="判断当前消息是否开启新任务；只提交 decision 和 basis_message_id。",
@@ -102,7 +102,7 @@ def create_task_boundary_tool(
                     "required": ["decision", "basis_message_id"],
                 },
             ),
-            executor=task_boundary,
+            function=task_boundary,
         )
     )
 

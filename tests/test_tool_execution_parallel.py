@@ -3,10 +3,11 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 from firstcoder.agent.session import AgentSession
-from firstcoder.agent.tool_execution import ToolExecutor
+from firstcoder.tools.tool_batch import ToolBatchExecutor
 from firstcoder.context.store import JsonlSessionStore
 from firstcoder.providers.types import ToolCall
 from firstcoder.tools.types import ToolResult
+from firstcoder.tools.builtin import create_builtin_registry
 
 
 def _fake_execute(self, tool_call: ToolCall) -> ToolResult:
@@ -18,9 +19,11 @@ def _make_tool_executor(tmp_path, *, permission_manager=None):
     session = AgentSession.create(
         store=store,
         session_id="sess_parallel",
+        tools=create_builtin_registry(tmp_path, include_mutation_tools=True).tools(),
         permission_manager=permission_manager,
     )
-    executor = ToolExecutor(
+    session.tool_registry.activate(["tree"])
+    executor = ToolBatchExecutor(
         session=session,
         settlement=MagicMock(),
         emit_event=MagicMock(),
@@ -43,7 +46,7 @@ def test_parallel_batch_skips_double_permission_check(tmp_path) -> None:
     """Each parallel tool call should only be permission-checked once (in preflight)."""
 
     executor, session = _make_tool_executor(tmp_path)
-    calls = _read_calls("grep", "tree", "glob")
+    calls = _read_calls("Grep", "tree", "Glob")
 
     with (
         patch.object(AgentSession, "execute_tool_call_after_permission_confirmation", new=_fake_execute),
@@ -60,10 +63,10 @@ def test_single_tool_parallel_batch_skips_thread_pool(tmp_path) -> None:
     """A single parallel-eligible tool in a batch should use execute_single, not ThreadPoolExecutor."""
 
     executor, _ = _make_tool_executor(tmp_path)
-    calls = _read_calls("grep")
+    calls = _read_calls("Grep")
 
-    with patch.object(ToolExecutor, "execute_single", return_value=ToolResult(name="grep", ok=True, content="ok")) as mock_single:
-        with patch("firstcoder.agent.tool_execution.ThreadPoolExecutor") as mock_pool:
+    with patch.object(ToolBatchExecutor, "execute_single", return_value=ToolResult(name="Grep", ok=True, content="ok")) as mock_single:
+        with patch("firstcoder.tools.tool_batch.ThreadPoolExecutor") as mock_pool:
             state = executor.execute_interactive(calls)
 
     mock_single.assert_called_once()
@@ -75,7 +78,7 @@ def test_multi_tool_parallel_batch_uses_thread_pool(tmp_path) -> None:
     """Multiple parallel-eligible tools should still use ThreadPoolExecutor."""
 
     executor, _ = _make_tool_executor(tmp_path)
-    calls = _read_calls("grep", "glob", "tree")
+    calls = _read_calls("Grep", "Glob", "tree")
 
     with patch.object(AgentSession, "execute_tool_call_after_permission_confirmation", new=_fake_execute):
         state = executor.execute_interactive(calls)
@@ -96,10 +99,10 @@ def test_interleaved_batch_runs_sequential_between_parallel(tmp_path) -> None:
 
     executor, _ = _make_tool_executor(tmp_path)
     calls = [
-        ToolCall(id="call_grep1", name="grep", arguments={"pattern": "test"}),
-        ToolCall(id="call_grep2", name="grep", arguments={"pattern": "test2"}),
-        ToolCall(id="call_write", name="write", arguments={"path": "out.txt", "content": "hello"}),
-        ToolCall(id="call_grep3", name="grep", arguments={"pattern": "test3"}),
+        ToolCall(id="call_grep1", name="Grep", arguments={"pattern": "test"}),
+        ToolCall(id="call_grep2", name="Grep", arguments={"pattern": "test2"}),
+        ToolCall(id="call_write", name="Write", arguments={"path": "out.txt", "content": "hello"}),
+        ToolCall(id="call_grep3", name="Grep", arguments={"pattern": "test3"}),
     ]
 
     with patch.object(AgentSession, "execute_tool_call_after_permission_confirmation", new=_fake_execute):

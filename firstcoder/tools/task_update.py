@@ -41,11 +41,11 @@ def create_task_update_tool(service: TaskPlanService) -> Tool:
         required=["expected_revision", "updates"],
     )
     parameters["additionalProperties"] = False
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="task_update",
             description="Atomically update status, owner, or dependencies by stable task ID.",
             parameters=parameters,
         ),
-        executor=task_update,
+        function=task_update,
     )

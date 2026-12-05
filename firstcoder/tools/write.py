@@ -64,7 +64,7 @@ def create_write_tool(root: str | Path, *, access: SandboxAccess | None = None) 
             diff_unavailable=diff_unavailable,
         )
 
-    tool = tool_from_function(write)
+    tool = tool_from_function(write, name="Write")
     tool.permission = ToolPermissionSpec(
         action=PermissionAction.WRITE_PATH,
         target_arg="path",

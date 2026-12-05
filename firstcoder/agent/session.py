@@ -17,6 +17,7 @@ from firstcoder.agent.prompt_inputs import (
     read_agents_md,
 )
 from firstcoder.agent.tool_flow import assistant_response_to_parts, tool_result_to_part
+from firstcoder.context.cache_audit import CacheAuditRecorder
 from firstcoder.context.identity import new_message_id
 from firstcoder.context.runtime_replay import replay_runtime_state
 from firstcoder.context.runtime_state import SessionRuntimeState
@@ -31,10 +32,11 @@ from firstcoder.permissions.types import PermissionDecisionKind, PermissionMode
 from firstcoder.providers.types import ChatResponse, ProviderCapabilities, ToolCall
 from firstcoder.runtime.user_input import UserInputRequest
 from firstcoder.permissions.types import PermissionDecision, PermissionRequest
-from firstcoder.tools.permission_registry import PermissionAwareToolRegistry
+from firstcoder.planning.snapshot import format_task_plan_snapshot
 from firstcoder.tools.review import PrewriteReview, build_prewrite_review, supports_prewrite_review
-from firstcoder.tools.session_registry import ToolRegistryLike, create_session_tool_registry
-from firstcoder.tools.types import Tool, ToolResult, make_error_result
+from firstcoder.tools.session_registry import create_session_tool_registry
+from firstcoder.tools.registry import ToolRegistry
+from firstcoder.tools.types import Tool, ToolContext, ToolResult, make_error_result
 from firstcoder.context.models import AgentMessage, MessagePart, SessionView
 from firstcoder.input.attachments import UserAttachment, prepare_attachments_for_session
 from firstcoder.utils.sandbox_access import SandboxAccess, SandboxAccessMode
@@ -59,6 +61,7 @@ class PendingPermissionExecution:
     prewrite_review: PrewriteReview | None = None
     review_only: bool = False
     skipped_tool_calls: list[ToolCall] = field(default_factory=list)
+    dispatch_tool_call: ToolCall | None = None
 
 
 @dataclass(slots=True)
@@ -80,7 +83,7 @@ class AgentSession:
     session_id: str
     store: JsonlSessionStore
     runtime_state: SessionRuntimeState
-    tool_registry: ToolRegistryLike
+    tool_registry: ToolRegistry
     writer: SessionEventWriter
     agents_md: str = ""
     skill_catalog: SkillCatalog = field(default_factory=SkillCatalog)
@@ -99,6 +102,9 @@ class AgentSession:
     pending_permission_execution: PendingPermissionExecution | None = None
     _tool_result_lock: RLock = field(default_factory=RLock, repr=False)
     _tool_result_message_ids: dict[str, str] = field(default_factory=dict, repr=False)
+    _cache_audit_recorder: CacheAuditRecorder | None = field(default=None, init=False, repr=False)
+    _execution_records: dict[str, dict] | None = field(default=None, init=False, repr=False)
+    _execution_lock: RLock = field(default_factory=RLock, repr=False)
 
     @classmethod
     def create(
@@ -253,21 +259,24 @@ class AgentSession:
             return None
 
         tool_call, skipped_tool_calls, persisted_review_only = pending[0]
-        preflight = self.preflight_tool_call_permission(tool_call)
+        from firstcoder.tools.legacy import translate_pending_call
+        dispatch_call = translate_pending_call(tool_call)
+        preflight = self.preflight_tool_call_permission(dispatch_call)
         if preflight is None:
             return None
 
         restored = PendingPermissionExecution(
             request_id=preflight.request.id,
             tool_call=tool_call,
+            dispatch_tool_call=dispatch_call,
             permission_request=preflight.request,
             prewrite_review=(
                 build_prewrite_review(
                     self.permission_manager.policy.project_root,
-                    tool_call,
+                    dispatch_call,
                     access=self.sandbox_access,
                 )
-                if self.permission_manager is not None and supports_prewrite_review(tool_call.name)
+                if self.permission_manager is not None and supports_prewrite_review(dispatch_call.name)
                 else None
             ),
             review_only=(persisted_review_only if persisted_review_only is not None else preflight.decision.kind == PermissionDecisionKind.ALLOW),
@@ -314,6 +323,17 @@ class AgentSession:
 
     def append_session_created(self) -> None:
         self.writer.append_session_created()
+
+    @property
+    def cache_audit(self) -> CacheAuditRecorder:
+        """Return the session-scoped cache recorder, restoring its latest baseline once."""
+
+        if self._cache_audit_recorder is None:
+            self._cache_audit_recorder = CacheAuditRecorder(
+                store=self.store,
+                session_id=self.session_id,
+            )
+        return self._cache_audit_recorder
 
     def build_system_prefix(
         self,
@@ -431,18 +451,15 @@ class AgentSession:
     def execute_tool_call(self, tool_call: ToolCall) -> ToolResult:
         """通过当前 session 的工具注册表执行一次模型请求的工具调用。"""
 
-        return self.tool_registry.execute(tool_call.name, tool_call.arguments)
+        return self._dispatch_tool_call(tool_call, authorized=False)
 
     def preflight_tool_call_permission(self, tool_call: ToolCall) -> ToolPermissionPreflight | None:
         """对工具调用做权限预检，但不执行工具。
 
-        只有权限 wrapper 支持这个能力；无权限声明的工具返回 `None`，由旧执行路径
-        直接处理。这样权限系统接入不会污染普通工具的执行模型。
+        注册表先校验 schema，再构造权限请求；无权限声明的工具返回 `None`。
         """
 
         registry = self.tool_registry
-        if not isinstance(registry, PermissionAwareToolRegistry):
-            return None
         preflight = registry.preflight(tool_call.name, tool_call.arguments)
         if preflight is None:
             return None
@@ -452,12 +469,50 @@ class AgentSession:
     def execute_tool_call_after_permission_confirmation(self, tool_call: ToolCall) -> ToolResult:
         """执行已经通过用户确认的 pending tool_call。"""
 
-        if isinstance(self.tool_registry, PermissionAwareToolRegistry):
-            return self.tool_registry.execute_without_permission_check(
-                tool_call.name,
-                tool_call.arguments,
-            )
-        return self.tool_registry.execute(tool_call.name, tool_call.arguments)
+        return self._dispatch_tool_call(tool_call, authorized=True)
+
+    def _dispatch_tool_call(self, tool_call: ToolCall, *, authorized: bool) -> ToolResult:
+        from firstcoder.runtime.cancellation import current_cancellation_token
+        registry = self.tool_registry
+        try:
+            arguments = registry.validate(tool_call.name, tool_call.arguments)
+        except ValueError as exc:
+            return make_error_result(tool_call.name, str(exc), execution_outcome="not_started")
+        tool = registry.get(tool_call.name)
+        # 未授权调用由注册表先处理权限，不记录尚未获准的执行意图。
+        if not authorized and (preflight := registry.preflight(tool_call.name, arguments)) is not None:
+            if preflight[3].kind != PermissionDecisionKind.ALLOW:
+                return registry.execute(tool_call.name, arguments)
+        root = self.permission_manager.policy.project_root if self.permission_manager else Path.cwd()
+        context = ToolContext(workspace_root=root, cwd=root,
+            cancellation_token=current_cancellation_token(), search_tools=registry.search_and_activate, call_id=tool_call.id)
+        if not tool.persistent_effect:
+            return registry.execute(tool_call.name, arguments, authorized=True, context=context)
+        # 同一个持久副作用调用 ID 只能执行一次；崩溃后有意图无结果时拒绝重放。
+        from firstcoder.context.identity import stable_json_hash
+        fingerprint = stable_json_hash({"name": tool_call.name, "arguments": arguments})
+        with self._execution_lock:
+            if self._execution_records is None:
+                self._execution_records = {}
+                for event in self.store.list_events(self.session_id):
+                    if event.type in {"tool_execution_intent", "tool_execution_finished"}:
+                        self._execution_records[event.payload["tool_call_id"]] = dict(event.payload)
+            previous = self._execution_records.get(tool_call.id)
+            if previous is not None:
+                if previous.get("fingerprint") != fingerprint:
+                    return make_error_result(tool_call.name, "工具调用 ID 已绑定其他参数；拒绝再次执行。")
+                if isinstance(previous.get("result"), dict):
+                    return ToolResult(**deepcopy(previous["result"]))
+                return make_error_result(tool_call.name, "该调用已有执行意图但结果未知；请检查原操作，禁止自动重放。", execution_outcome="unknown")
+            record = {"tool_call_id": tool_call.id, "tool_name": tool_call.name,
+                      "arguments": arguments, "persistent_effect": True, "fingerprint": fingerprint}
+            self.writer.append_event("tool_execution_intent", record)
+            self._execution_records[tool_call.id] = record
+            result = registry.execute(tool_call.name, arguments, authorized=True, context=context)
+            finished = {**record, "result": asdict(result), "ok": result.ok}
+            self.writer.append_event("tool_execution_finished", finished)
+            self._execution_records[tool_call.id] = finished
+            return result
 
     def set_permission_mode(self, mode: PermissionMode | str) -> PermissionMode:
         """切换当前 session 的权限策略模式。"""
@@ -474,18 +529,18 @@ class AgentSession:
             self.sandbox_access.mode = SandboxAccessMode.UNRESTRICTED
             self.permission_policy["path_access"] = "unrestricted"
             self.permission_policy["read"] = "allow"
-            self.permission_policy["write"] = "allow"
+            self.permission_policy["Write"] = "allow"
             self.permission_policy["delete"] = "allow"
-            self.permission_policy["shell"] = "allow"
+            self.permission_policy["Bash"] = "allow"
             self.permission_policy["network"] = "allow"
             return
 
         self.sandbox_access.mode = SandboxAccessMode.PROJECT
         self.permission_policy["path_access"] = DEFAULT_PERMISSION_POLICY["path_access"]
         self.permission_policy["read"] = DEFAULT_PERMISSION_POLICY["read"]
-        self.permission_policy["write"] = DEFAULT_PERMISSION_POLICY["write"]
+        self.permission_policy["Write"] = DEFAULT_PERMISSION_POLICY["Write"]
         self.permission_policy["delete"] = DEFAULT_PERMISSION_POLICY["delete"]
-        self.permission_policy["shell"] = DEFAULT_PERMISSION_POLICY["shell"]
+        self.permission_policy["Bash"] = DEFAULT_PERMISSION_POLICY["Bash"]
         self.permission_policy["network"] = DEFAULT_PERMISSION_POLICY["network"]
 
     def append_tool_result(self, *, tool_call: ToolCall, result: ToolResult) -> str:
@@ -546,6 +601,9 @@ class AgentSession:
     ) -> str:
         """把一条后台完成通知写成可 resume 的独立事件。"""
 
+        plan = self.rebuild_view().task_plan if task_id is not None else None
+        if plan is not None:
+            content = f"{content}\n\n{format_task_plan_snapshot(plan)}"
         message_id = self.writer.append_background_notification(
             content=content,
             job_id=job_id,
@@ -553,6 +611,7 @@ class AgentSession:
             status=status,
             task_id=task_id,
             observed_revision=observed_revision,
+            task_plan_revision=plan.revision if plan is not None else None,
         )
         self.known_message_ids.add(message_id)
         return message_id

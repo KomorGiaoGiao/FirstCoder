@@ -331,6 +331,7 @@ class SessionEventWriter:
         status: str,
         task_id: str | None = None,
         observed_revision: int | None = None,
+        task_plan_revision: int | None = None,
     ) -> str:
         """追加一条后台任务完成通知，投影成普通 user 消息。
 
@@ -349,6 +350,8 @@ class SessionEventWriter:
             metadata["background_task_id"] = task_id
         if observed_revision is not None:
             metadata["background_observed_revision"] = observed_revision
+        if task_plan_revision is not None:
+            metadata["task_plan_revision"] = task_plan_revision
         part = MessagePart(
             id=new_part_id(),
             message_id=message_id,

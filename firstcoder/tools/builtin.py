@@ -4,10 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from firstcoder.tools.apply_patch import create_apply_patch_tool
 from firstcoder.tools.ask_user import create_ask_user_tool
 from firstcoder.tools.edit import create_edit_tool
-from firstcoder.tools.delete import create_delete_tool
 from firstcoder.tools.diagnostics import create_diagnostics_tool
 from firstcoder.tools.git_diff import create_git_diff_tool
 from firstcoder.tools.git_log import create_git_log_tool
@@ -16,10 +14,10 @@ from firstcoder.tools.fetch import create_fetch_tool
 from firstcoder.tools.glob import create_glob_tool
 from firstcoder.tools.grep import create_grep_tool
 from firstcoder.tools.ls import create_ls_tool
-from firstcoder.tools.python_exec import create_python_exec_tool
 from firstcoder.tools.processes import create_process_tools
 from firstcoder.tools.read_multi import create_read_multi_tool
 from firstcoder.tools.registry import ToolRegistry
+from firstcoder.tools.tool_search import create_tool_search
 from firstcoder.tools.think import create_think_tool
 from firstcoder.tools.shell import create_shell_tool
 from firstcoder.tools.tree import create_tree_tool
@@ -68,15 +66,12 @@ def create_builtin_registry(
             [
                 create_write_tool(root, access=access),
                 create_edit_tool(root, access=access),
-                create_delete_tool(root, access=access),
-                create_apply_patch_tool(root, access=access),
             ]
         )
     if include_execution_tools:
         tools.extend(
             [
                 create_shell_tool(root, access=access),
-                create_python_exec_tool(root, access=access),
             ]
         )
         if process_manager is not None:
@@ -85,4 +80,7 @@ def create_builtin_registry(
         tools.append(create_fetch_tool())
         if include_web_search:
             tools.append(create_web_search_tool())
+    for tool in tools:
+        tool.should_defer = tool.name in {"tree", "git_log", "read_multi"}
+    tools.append(create_tool_search())
     return ToolRegistry([apply_agent_tool_description(tool) for tool in tools])

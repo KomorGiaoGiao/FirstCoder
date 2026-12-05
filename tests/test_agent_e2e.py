@@ -78,7 +78,7 @@ def test_agent_tool_call_e2e_uses_real_view_tool_and_persists_result(tmp_path) -
                 tool_calls=[
                     ToolCall(
                         id="call_view",
-                        name="view",
+                        name="Read",
                         arguments={"path": "README.md", "limit": 2},
                     )
                 ],
@@ -96,9 +96,9 @@ def test_agent_tool_call_e2e_uses_real_view_tool_and_persists_result(tmp_path) -
 
     assert response.content == "README 已读取"
     assert len(provider.requests) == 2
-    assert "view" in [tool.name for tool in provider.requests[0].tools]
+    assert "Read" in [tool.name for tool in provider.requests[0].tools]
     assert provider.requests[1].messages[-2].role == "assistant"
-    assert provider.requests[1].messages[-2].tool_calls[0].name == "view"
+    assert provider.requests[1].messages[-2].tool_calls[0].name == "Read"
     assert provider.requests[1].messages[-1].role == "tool"
     assert provider.requests[1].messages[-1].tool_call_id == "call_view"
     assert "1: 标题" in provider.requests[1].messages[-1].content
@@ -108,7 +108,7 @@ def test_agent_tool_call_e2e_uses_real_view_tool_and_persists_result(tmp_path) -
     assert [message.role for message in view.messages] == ["user", "assistant", "tool", "assistant"]
     assert view.messages[1].parts[0].kind == "tool_call"
     assert view.messages[2].parts[0].kind == "tool_result"
-    assert view.messages[2].parts[0].metadata["tool_name"] == "view"
+    assert view.messages[2].parts[0].metadata["tool_name"] == "Read"
     assert view.messages[2].parts[0].metadata["ok"] is True
 
 
@@ -150,7 +150,7 @@ def test_app_user_flow_e2e_reads_file_renames_shares_resumes_and_continues(tmp_p
                 tool_calls=[
                     ToolCall(
                         id="call_view",
-                        name="view",
+                        name="Read",
                         arguments={"path": "README.md", "limit": 2},
                     )
                 ],
@@ -186,7 +186,7 @@ def test_app_user_flow_e2e_reads_file_renames_shares_resumes_and_continues(tmp_p
     assert "# README 阅读" in share_text
     assert "读 README" in share_text
     assert "README 已读取" in share_text
-    assert "view" in share_text
+    assert "Read" in share_text
 
     view = JsonlSessionStore(tmp_path / ".firstcoder").rebuild_session_view("sess_app_flow")
     assert [message.role for message in view.messages] == [
@@ -278,13 +278,13 @@ def _echo_tool(*, output: str) -> Tool:
     def echo(text: str) -> ToolResult:
         return ToolResult(name="echo", ok=True, content=output)
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="echo",
             description="返回测试输出",
             parameters={"type": "object", "properties": {"text": {"type": "string"}}},
         ),
-        executor=echo,
+        function=echo,
     )
 
 

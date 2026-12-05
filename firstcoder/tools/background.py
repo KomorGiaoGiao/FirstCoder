@@ -36,7 +36,7 @@ def create_background_status_tool(
         lines = [_format_job_line(job) for job in jobs]
         return make_text_result("background_status", "\n".join(lines), jobs=jobs)
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="background_status",
             description=("Inspect background jobs started with run_in_background. Omit job_id to list " "all jobs, or pass a job_id to see one job's status and result availability."),
@@ -49,7 +49,7 @@ def create_background_status_tool(
                 },
             ),
         ),
-        executor=background_status,
+        function=background_status,
     )
 
 
@@ -70,7 +70,7 @@ def create_background_cancel_tool(
             job=job.snapshot(),
         )
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="background_cancel",
             description=("Request cancellation of a background job by id. Jobs that already finished " "are returned unchanged; running jobs stop only if the tool honours cancellation."),
@@ -84,7 +84,7 @@ def create_background_cancel_tool(
                 required=["job_id"],
             ),
         ),
-        executor=background_cancel,
+        function=background_cancel,
     )
 
 

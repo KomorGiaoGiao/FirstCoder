@@ -1,4 +1,4 @@
-"""`shell` 工具。"""
+"""`Bash` 本地命令执行工具。"""
 
 from __future__ import annotations
 
@@ -83,7 +83,8 @@ def create_shell_tool(root: str | Path, *, access: SandboxAccess | None = None) 
             )
         return tool_result
 
-    tool = tool_from_function(shell)
+    tool = tool_from_function(shell, name="Bash")
+
     tool.definition.parameters["properties"]["env"] = {
         "type": "object",
         "additionalProperties": {"type": "string"},

@@ -7,12 +7,15 @@
 
 from __future__ import annotations
 
+import re
+
 from firstcoder.utils.text import display_value
 
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from firstcoder.context.inspector import ContextInspectionReport, ContextInspector
+from firstcoder.context.cache_audit import format_cache_audit_report, load_cache_audit_events
 from firstcoder.app.ports import ContextManagerLike
 from firstcoder.context.manager import ContextCompactRequest, ContextCompactResult, ContextWindowTrigger
 from firstcoder.context.models import SessionView
@@ -91,11 +94,42 @@ class ContextCommandHandler:
                 mode="manual",
                 current_turn=self.session.current_turn,
                 target_tokens=_manual_target_tokens(budget),
+                cache_audit=getattr(self.session, "cache_audit", None),
             )
         )
         if _is_noop_compact(result):
             return f"Manual compact skipped: {result.programmatic_event.reason} " f"({result.before_tokens} -> {result.after_tokens} tokens)"
         return f"Manual compact {result.status}: {result.reason} " f"({result.before_tokens} -> {result.after_tokens} tokens)"
+
+
+@dataclass(slots=True)
+class CacheAuditCommandHandler:
+    """Read cache usage and prefix diagnostics for one saved session."""
+
+    session: Any
+
+    def handle(self, text: str) -> CommandResult:
+        parts = " ".join(text.strip().split()).split(" ")
+        if not parts or parts[0] != "/audit":
+            return CommandResult(handled=False)
+        if len(parts) < 2 or parts[1] != "cache" or len(parts) > 3:
+            return CommandResult(handled=True, output="Usage: /audit cache [session_id]")
+
+        active_session = getattr(self.session, "session", self.session)
+        session_id = parts[2] if len(parts) == 3 else getattr(active_session, "session_id", "")
+        if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", session_id):
+            return CommandResult(handled=True, output="Invalid session ID.")
+        store = getattr(active_session, "store", None)
+        if store is None:
+            return CommandResult(handled=True, output="Cache audit storage is unavailable.")
+        try:
+            events = load_cache_audit_events(store.root, session_id)
+        except (OSError, ValueError):
+            return CommandResult(handled=True, output=f"Cache audit could not read session {session_id}.")
+        return CommandResult(
+            handled=True,
+            output=format_cache_audit_report(events, session_id=session_id),
+        )
 
 
 def _render_context_report(report: ContextInspectionReport) -> str:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.tool_helpers import run_tool
+
 import pytest
 
 from firstcoder.utils.introspection import function_to_parameters, tool_from_function
@@ -26,6 +28,7 @@ def test_function_to_parameters_uses_signature_annotations_and_defaults():
             "ratio": {"type": "number"},
         },
         "required": ["path"],
+        "additionalProperties": False,
     }
 
 
@@ -35,7 +38,7 @@ def test_tool_from_function_builds_definition_and_keeps_executor():
     assert tool.name == "sample_tool"
     assert tool.definition.description == "读取文件内容。"
     assert tool.definition.parameters["required"] == ["path"]
-    assert tool.executor(path="README.md").content == "README.md:100:False:0.5"
+    assert run_tool(tool, path="README.md").content == "README.md:100:False:0.5"
 
 
 def test_tool_from_function_allows_name_and_description_override():

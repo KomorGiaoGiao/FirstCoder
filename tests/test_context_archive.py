@@ -15,7 +15,7 @@ def _part(content: str = "line\n" * 200) -> MessagePart:
         message_id="msg_tool",
         kind="tool_result",
         content=content,
-        metadata={"tool_name": "shell", "tool_call_id": "call_1"},
+        metadata={"tool_name": "Bash", "tool_call_id": "call_1"},
     )
 
 
@@ -37,7 +37,7 @@ def test_resume_projection_keeps_archive_placeholder(tmp_path) -> None:
                         message_id="msg_assistant",
                         kind="tool_call",
                         content="",
-                        metadata={"tool_name": "shell", "tool_call_id": "call_1", "arguments": {}},
+                        metadata={"tool_name": "Bash", "tool_call_id": "call_1", "arguments": {}},
                     )
                 ],
             ),
@@ -172,7 +172,7 @@ def test_v2_placeholder_default_summary_is_short_english(tmp_path) -> None:
 
     placeholder = archive.make_placeholder(part, record)
 
-    assert f"summary=Large shell result ({record.original_tokens} tokens)" in placeholder.content
+    assert f"summary=Large Bash result ({record.original_tokens} tokens)" in placeholder.content
 
 
 def test_v2_read_rejects_non_content_addressed_id(tmp_path) -> None:

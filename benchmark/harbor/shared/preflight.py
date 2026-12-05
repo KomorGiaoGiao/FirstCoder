@@ -69,6 +69,7 @@ def load_env_file(path: str | Path) -> dict[str, str]:
 def build_mounts(
     cache_dir: str | Path,
     wheelhouse_dir: str | Path | None = None,
+    python_runtime_dir: str | Path | None = None,
 ) -> list[dict[str, object]]:
     mounts: list[dict[str, object]] = [
         {
@@ -86,6 +87,15 @@ def build_mounts(
                 "read_only": True,
             }
         )
+    if python_runtime_dir is not None:
+        mounts.append(
+            {
+                "type": "bind",
+                "source": str(Path(python_runtime_dir).expanduser().resolve()),
+                "target": "/opt/firstcoder-python-runtime",
+                "read_only": True,
+            }
+        )
     return mounts
 
 
@@ -95,6 +105,7 @@ def run_preflight(
     cache_dir: str | Path,
     model_override: str | None = None,
     wheelhouse_dir: str | Path | None = None,
+    python_runtime_dir: str | Path | None = None,
     wheelhouse_only: bool = False,
     images: Iterable[str] = (),
     pull_images: bool = False,
@@ -138,6 +149,12 @@ def run_preflight(
         required=wheelhouse_only,
     )
     checks.append(PreflightCheck("wheelhouse", wheelhouse_status, wheelhouse_message))
+
+    if python_runtime_dir is not None:
+        runtime_ok, runtime_message = _python_runtime(Path(python_runtime_dir))
+        checks.append(
+            PreflightCheck("python_runtime", "pass" if runtime_ok else "fail", runtime_message)
+        )
 
     if probe_network:
         base_url = values.get("FIRSTCODER_BASE_URL")
@@ -216,6 +233,13 @@ def _writable_directory(path: Path) -> tuple[bool, str]:
     except OSError as exc:
         return False, f"cache 目录不可写：{type(exc).__name__}。"
     return True, f"cache 目录可写：{path}"
+
+
+def _python_runtime(path: Path) -> tuple[bool, str]:
+    runtime_python = path.expanduser().resolve() / "bin" / "python3.11"
+    if not runtime_python.is_file() or not os.access(runtime_python, os.X_OK):
+        return False, "Linux Python 3.11 runtime 缺少可执行文件 bin/python3.11。"
+    return True, f"Linux Python 3.11 runtime 可挂载：{runtime_python.parent.parent}"
 
 
 def _wheelhouse_check(path: Path | None, *, required: bool) -> tuple[str, str]:
@@ -345,6 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache-dir", type=Path, default=Path.home() / ".cache" / "firstcoder-harbor")
     parser.add_argument("--model")
     parser.add_argument("--wheelhouse", type=Path)
+    parser.add_argument("--python-runtime", type=Path)
     parser.add_argument("--wheelhouse-only", action="store_true")
     parser.add_argument("--image", action="append", default=[])
     parser.add_argument("--image-file", type=Path)
@@ -355,13 +380,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--print-mounts", action="store_true")
     args = parser.parse_args(argv)
     if args.print_mounts:
-        print(json.dumps(build_mounts(args.cache_dir, args.wheelhouse), ensure_ascii=False))
+        print(
+            json.dumps(
+                build_mounts(args.cache_dir, args.wheelhouse, args.python_runtime),
+                ensure_ascii=False,
+            )
+        )
         return 0
     report = run_preflight(
         env_file=args.env_file,
         cache_dir=args.cache_dir,
         model_override=args.model,
         wheelhouse_dir=args.wheelhouse,
+        python_runtime_dir=args.python_runtime,
         wheelhouse_only=args.wheelhouse_only,
         images=[*args.image, *read_image_file(args.image_file)],
         pull_images=args.pull_images,

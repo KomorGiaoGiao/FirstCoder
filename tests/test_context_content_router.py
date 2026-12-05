@@ -31,7 +31,7 @@ class StaticCompressor:
         )
 
 
-def _part(content: str, *, tool_name: str = "grep") -> MessagePart:
+def _part(content: str, *, tool_name: str = "Grep") -> MessagePart:
     return MessagePart(
         id="part_1",
         message_id="msg_1",
@@ -106,7 +106,7 @@ def test_route_compact_falls_back_to_plain_text_for_unregistered_detected_type()
         min_original_tokens=1,
     )
 
-    result = router.compact_part(_part(content, tool_name="shell"))
+    result = router.compact_part(_part(content, tool_name="Bash"))
 
     assert result is not None
     assert result.metadata["content_type"] == "plain_text"
@@ -117,7 +117,7 @@ def test_route_compact_falls_back_to_plain_text_for_unregistered_detected_type()
 def test_detector_prefers_json_over_shell_build_hint() -> None:
     detection = detect_route_content_type(
         '[{"status":"failed","error":"TimeoutError"}]',
-        tool_name="shell",
+        tool_name="Bash",
     )
 
     assert detection.content_type == RouteContentType.JSON_ARRAY
@@ -126,7 +126,7 @@ def test_detector_prefers_json_over_shell_build_hint() -> None:
 def test_detector_prefers_source_code_over_build_keywords() -> None:
     detection = detect_route_content_type(
         "def run():\n    raise RuntimeError('failed')\n",
-        tool_name="shell",
+        tool_name="Bash",
     )
 
     assert detection.content_type == RouteContentType.SOURCE_CODE
@@ -331,7 +331,7 @@ def test_json_array_compressor_keeps_anchors_and_important_items() -> None:
         min_original_tokens=1,
     )
 
-    result = router.compact_part(_part(__import__("json").dumps(items), tool_name="shell"))
+    result = router.compact_part(_part(__import__("json").dumps(items), tool_name="Bash"))
 
     assert result is not None
     assert result.metadata["content_type"] == "json_array"
@@ -351,7 +351,7 @@ def test_json_object_compressor_keeps_important_keys() -> None:
         min_original_tokens=1,
     )
 
-    result = router.compact_part(_part(__import__("json").dumps(obj), tool_name="shell"))
+    result = router.compact_part(_part(__import__("json").dumps(obj), tool_name="Bash"))
 
     assert result is not None
     assert result.metadata["content_type"] == "json_object"
@@ -385,7 +385,7 @@ def test_source_code_compressor_keeps_imports_signatures_and_important_lines() -
         min_original_tokens=1,
     )
 
-    result = router.compact_part(_part(content, tool_name="shell"))
+    result = router.compact_part(_part(content, tool_name="Bash"))
 
     assert result is not None
     assert result.metadata["content_type"] == "source_code"
@@ -424,7 +424,7 @@ def test_html_compressor_extracts_visible_content_and_links() -> None:
         min_original_tokens=1,
     )
 
-    result = router.compact_part(_part(content, tool_name="shell"))
+    result = router.compact_part(_part(content, tool_name="Bash"))
 
     assert result is not None
     assert result.metadata["content_type"] == "html"
@@ -444,7 +444,7 @@ def test_html_compressor_keeps_sentinel_like_visible_text_from_late_blocks() -> 
         min_original_tokens=1,
     )
 
-    result = router.compact_part(_part(content, tool_name="shell"))
+    result = router.compact_part(_part(content, tool_name="Bash"))
 
     assert result is not None
     assert "HTML_SENTINEL_88 important final state" in result.content

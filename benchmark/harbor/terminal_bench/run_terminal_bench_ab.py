@@ -54,6 +54,7 @@ def build_harbor_command(
     max_turn_seconds: float = 3300.0,
     agent_timeout_multiplier: float = 4.0,
     tasks: tuple[str, ...] = FIXED_TASKS,
+    python_runtime_dir: str | Path | None = None,
 ) -> list[str]:
     command = [harbor_executable, "run", "--dataset", DATASET]
     for task in tasks:
@@ -98,7 +99,10 @@ def build_harbor_command(
     command.extend(
         [
             "--mounts",
-            json.dumps(build_mounts(cache_dir, wheelhouse_dir), ensure_ascii=False),
+            json.dumps(
+                build_mounts(cache_dir, wheelhouse_dir, python_runtime_dir),
+                ensure_ascii=False,
+            ),
             "--jobs-dir",
             str(Path(output_dir)),
             "--yes",
@@ -116,6 +120,11 @@ def main(argv: list[str] | None = None) -> int:
         default=Path.home() / ".cache" / "firstcoder-harbor",
     )
     parser.add_argument("--wheelhouse", type=Path)
+    parser.add_argument(
+        "--python-runtime",
+        type=Path,
+        help="Linux x86_64 Python 3.11 runtime for task images without Python.",
+    )
     parser.add_argument("--wheelhouse-only", action="store_true")
     parser.add_argument(
         "--image-file",
@@ -152,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
             cache_dir=args.cache_dir,
             model_override=args.model,
             wheelhouse_dir=args.wheelhouse,
+            python_runtime_dir=args.python_runtime,
             wheelhouse_only=args.wheelhouse_only,
             images=read_image_file(args.image_file),
             pull_images=args.pull_images,
@@ -177,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
         reasoning_effort=args.reasoning_effort,
         wheelhouse_only=args.wheelhouse_only,
         tasks=tuple(args.tasks) if args.tasks else FIXED_TASKS,
+        python_runtime_dir=args.python_runtime,
     )
     if args.dry_run:
         print(" ".join(shlex.quote(part) for part in command))

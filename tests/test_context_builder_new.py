@@ -114,6 +114,37 @@ def test_context_builder_projects_internal_messages_to_provider_messages() -> No
     assert messages[3].content == "README 内容预览"
 
 
+def test_context_builder_restores_reasoning_from_assistant_message_metadata() -> None:
+    view = SessionView(
+        session_id="sess_reasoning",
+        messages=[
+            AgentMessage(
+                id="msg_reasoning",
+                session_id="sess_reasoning",
+                role="assistant",
+                parts=[
+                    MessagePart(
+                        id="part_call",
+                        message_id="msg_reasoning",
+                        kind="tool_call",
+                        content="",
+                        metadata={"tool_call_id": "call_1", "tool_name": "Read", "arguments": {"path": "README.md"}},
+                    )
+                ],
+                metadata={"diagnostics": {"reasoning": "Need inspect README first."}},
+            ),
+            AgentMessage(id="msg_read_result", session_id="sess_reasoning", role="tool", parts=[
+                MessagePart(id="part_read_result", message_id="msg_read_result", kind="tool_result", content="README",
+                    metadata={"tool_call_id": "call_1", "tool_name": "Read", "ok": True}),
+            ]),
+        ],
+    )
+
+    projected = ContextBuilder().build_provider_messages(view)
+
+    assert projected[0].reasoning_content == "Need inspect README first."
+
+
 def test_context_builder_filters_system_meta_messages() -> None:
     view = SessionView(
         session_id="sess_test",
@@ -151,7 +182,7 @@ def test_context_builder_projects_tool_archive_placeholder_as_tool_message() -> 
                         message_id="msg_assistant",
                         kind="tool_call",
                         content="",
-                        metadata={"tool_call_id": "call_1", "tool_name": "shell", "arguments": {}},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Bash", "arguments": {}},
                     )
                 ],
             ),
@@ -165,7 +196,7 @@ def test_context_builder_projects_tool_archive_placeholder_as_tool_message() -> 
                         message_id="msg_tool",
                         kind="archive_placeholder",
                         content="[Tool result archived]\narchive_id=ar_1",
-                        metadata={"tool_call_id": "call_1", "tool_name": "shell"},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Bash"},
                     )
                 ],
             ),
@@ -270,7 +301,7 @@ def test_context_builder_projects_one_trim_marker_and_preserves_latest_user_and_
                         message_id="msg_tool_call",
                         kind="tool_call",
                         content="",
-                        metadata={"tool_call_id": "call_1", "tool_name": "shell", "arguments": {}},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Bash", "arguments": {}},
                     ),
                 ],
             ),
@@ -284,7 +315,7 @@ def test_context_builder_projects_one_trim_marker_and_preserves_latest_user_and_
                         message_id="msg_tool_result",
                         kind="tool_result",
                         content="tool result",
-                        metadata={"tool_call_id": "call_1", "tool_name": "shell"},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Bash"},
                     )
                 ],
             ),
@@ -334,7 +365,7 @@ def test_context_builder_collapses_identical_adjacent_duplicate_tool_call_before
                         content="",
                         metadata={
                             "tool_call_id": "call_duplicate",
-                            "tool_name": "edit",
+                            "tool_name": "Edit",
                             "arguments": arguments,
                             "prewrite_review_only": True,
                         },
@@ -353,7 +384,7 @@ def test_context_builder_collapses_identical_adjacent_duplicate_tool_call_before
                         content="",
                         metadata={
                             "tool_call_id": "call_duplicate",
-                            "tool_name": "edit",
+                            "tool_name": "Edit",
                             "arguments": arguments,
                         },
                     )
@@ -369,7 +400,7 @@ def test_context_builder_collapses_identical_adjacent_duplicate_tool_call_before
                         message_id="msg_result",
                         kind="tool_result",
                         content="edited",
-                        metadata={"tool_call_id": "call_duplicate", "tool_name": "edit"},
+                        metadata={"tool_call_id": "call_duplicate", "tool_name": "Edit"},
                     )
                 ],
             ),
@@ -399,7 +430,7 @@ def test_context_builder_does_not_collapse_duplicate_id_when_arguments_differ() 
                         content="",
                         metadata={
                             "tool_call_id": "call_same_id",
-                            "tool_name": "edit",
+                            "tool_name": "Edit",
                             "arguments": {"path": "app.py", "old": "old", "new": new_value},
                         },
                     )
@@ -417,7 +448,7 @@ def test_context_builder_does_not_collapse_duplicate_id_when_arguments_differ() 
                     message_id="msg_result",
                     kind="tool_result",
                     content="edited",
-                    metadata={"tool_call_id": "call_same_id", "tool_name": "edit"},
+                    metadata={"tool_call_id": "call_same_id", "tool_name": "Edit"},
                 )
             ],
         )

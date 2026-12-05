@@ -82,7 +82,7 @@ class PrewriteReview:
 
 
 def supports_prewrite_review(tool_name: str) -> bool:
-    return tool_name in {"write", "edit", "apply_patch", "delete"}
+    return tool_name in {"Write", "Edit", "apply_patch", "delete"}
 
 
 def build_prewrite_review(
@@ -96,9 +96,9 @@ def build_prewrite_review(
 
     sandbox = PathSandbox(root, access=access)
     try:
-        if tool_call.name == "write":
+        if tool_call.name == "Write":
             files = (_review_write(sandbox, tool_call.arguments),)
-        elif tool_call.name == "edit":
+        elif tool_call.name == "Edit":
             files = (_review_edit(sandbox, tool_call.arguments),)
         elif tool_call.name == "apply_patch":
             files = tuple(_review_apply_patch(sandbox, tool_call.arguments))

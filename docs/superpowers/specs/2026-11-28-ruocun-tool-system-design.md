@@ -1,6 +1,6 @@
 # RuoCun-Style Tool System Migration
 
-Status: Draft for user review
+Status: Approved; OS sandbox removed at the user's request on 2026-11-28.
 
 ## Problem
 
@@ -18,7 +18,7 @@ An RuoCun-style batch executor will own call normalization, validation, permissi
 
 The core model-facing tool names will match RuoCun: `Read`, `Write`, `Edit`, `Glob`, `Grep`, `ListDir`, and `Bash`. File reads and edits will route through those dedicated tools; Shell will be for project commands and system operations. FirstCoder's `view`, `ls`, `shell`, `python_exec`, `apply_patch`, and standalone file `delete` names will leave the provider-visible tool surface. Short Python snippets can run through `Bash` using the installed interpreter. Unknown tool calls will return the available canonical names and a close suggestion, but will never be silently aliased or executed. FirstCoder-only task, process, background, MCP, Git, and planning tools will use the same RuoCun contract and visibility rules rather than retaining the old executor interface.
 
-Shell execution will use RuoCun-style command plans and a fail-closed operating-system sandbox: Seatbelt on macOS, Bubblewrap on Linux, and MXC on Windows. As selected by the user, the default writable set will match RuoCun: the active workspace plus platform temporary/cache directories. File tools will continue to use path approval, independently of Shell policy. The model instructions will identify the active platform and Shell dialect and direct ordinary file edits away from Shell commands such as `sed`.
+Shell and long-running processes execute approved commands directly on the host. The user superseded the initial sandbox decision on 2026-11-28: remove Seatbelt, Bubblewrap, MXC, frozen command plans and their preparation hooks. Existing permission confirmation, prewrite review, cwd/path validation, sensitive-environment filtering, timeout and cancellation remain. The model instructions identify the platform and Shell dialect and direct ordinary file edits through dedicated tools.
 
 FirstCoder's existing task-plan tools, background/delegate tools, MCP tools, process manager, permissions UI, provider adapters, session format, and TUI will be retained as handlers or adapters behind the new registry. The old `Tool.executor` contract, permission-aware registry wrapper, and duplicate tool-dispatch entry points will be removed after cutover. Existing persisted transcripts will remain readable; a narrow resume adapter will handle legacy pending tool calls without exposing old names to new provider requests. Existing uncommitted work in the checkout must be preserved; migration edits to already-modified files require reviewing their current diffs first.
 
@@ -27,7 +27,7 @@ Because substantial RuoCun implementation code will be ported, the migration wil
 ## Alternatives
 
 1. Copy the entire RuoCun tool subsystem and its adjacent services. This is the closest line-for-line copy, but pulls in RuoCun-only agent, task, hook, and persistence dependencies and would replace FirstCoder product behavior unnecessarily.
-2. Port the RuoCun tool contract, registry, batch executor, exact core tool names, tool routing, and platform Shell boundary, while adapting FirstCoder-specific tools and services. This replaces the old design while keeping the app's existing capabilities and is the selected approach.
+2. Port the RuoCun tool contract, registry, batch executor, exact core tool names and tool routing, while adapting FirstCoder-specific tools and services. This is the selected approach; the initially included platform Shell sandbox was subsequently removed at the user's request.
 3. Keep the current architecture and only strengthen prompts or error text. This is smaller, but leaves the subprocess write boundary unenforced and preserves the execution split the user asked to discard.
 
 ## Data Flow
@@ -35,22 +35,21 @@ Because substantial RuoCun implementation code will be ported, the migration wil
 1. The loop asks the registry for tools visible in the current mode and activated state.
 2. The provider returns calls; the batch executor validates canonical names and schemas before authorization or side effects.
 3. Authorization and prewrite review complete before dispatch. Persistent effects record intent before execution and result after execution.
-4. Native file tools apply path approval. Shell calls are frozen into a platform-specific plan and launched inside the selected RuoCun sandbox policy.
+4. Native file tools apply path approval. Bash and process_start execute authorized commands directly with cwd checks and filtered environment variables.
 5. Each call is settled exactly once into FirstCoder's session log. Pending user confirmation returns control to the existing TUI flow.
 
 ## Migration and Verification
 
 1. Add the new typed tool contract, context, registry, mode visibility, deferred activation, and tests for exact schemas and unknown-tool suggestions.
 2. Convert the existing FirstCoder tool inventory to async handlers, group tools by capability, replace legacy core names with RuoCun's exact core names, remove standalone `python_exec`/`apply_patch`/`delete`, and replace Shell/file-operation prompt guidance.
-3. Port Shell planning and platform sandbox launchers, including missing-backend rejection and the selected RuoCun temporary/cache write exceptions.
+3. Retain the existing direct subprocess helpers and remove platform sandbox dependencies and frozen-plan preparation.
 4. Route model tool-call batches through the new executor while preserving FirstCoder session settlement, permission resume, background jobs, MCP, and task-plan behaviors; then remove the old dispatcher and registry wrapper.
-5. Run focused registry, tool batch, permission, file path, Shell sandbox, background/MCP, and agent-loop tests, then the full pytest suite. Validate on macOS; exercise Linux and Windows sandbox policy builders with platform fakes where native backends are unavailable.
+5. Run focused registry, tool batch, permission, file path, subprocess, background/MCP and agent-loop tests, then the full pytest suite. Verify that authorized Bash and long-running processes run without OS sandbox restrictions while existing permission checks remain enforced.
 6. Re-run the order-settlement task with DeepSeek and the same independent acceptance tests. Compare tool-call failures, invalid tool names, command portability failures, and file writes outside the project against the supplied baseline.
 
 ## Risks and Boundaries
 
-- A strict cross-platform Shell sandbox is security-sensitive. Unsupported or unavailable sandbox backends must fail closed; tests must cover command plans and path policies before enabling execution.
-- Matching RuoCun's default policy intentionally permits writes to temporary/cache locations, including `/tmp` on macOS. This is not equivalent to a user instruction that explicitly requires project-only writes.
-- Windows MXC integration and external sandbox binaries may require packaging/setup changes. This design does not claim those backends are present on the current host.
+- Approved commands run with the host user's normal access. cwd/path validation does not constrain filesystem accesses made internally by child processes; the agent must follow user-specified directory constraints.
+- The former Seatbelt/Bubblewrap/MXC package and its tests have been removed; no platform sandbox installation is required.
 - The migration must preserve tool-result ordering and exactly-once settlement for interrupted or permission-paused calls.
 - The task-run result is not a substitute for a raw-call audit. The final benchmark comparison must report exactly which evidence was collected.

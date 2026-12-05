@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, get_origin, get_type_hints
+from typing import TYPE_CHECKING, Any, get_args, get_origin, get_type_hints
 
 from firstcoder.utils.schema import object_schema, property_schema
 from firstcoder.providers.types import ToolDefinition
@@ -40,11 +40,13 @@ def function_to_parameters(func: Callable[..., "ToolResult"]) -> dict[str, Any]:
             continue
 
         annotation = type_hints.get(parameter.name, parameter.annotation)
-        properties[parameter.name] = property_schema(_annotation_to_json_type(annotation))
+        properties[parameter.name] = _annotation_schema(annotation)
         if parameter.default is inspect.Signature.empty:
             required.append(parameter.name)
 
-    return object_schema(properties, required=required)
+    schema = object_schema(properties, required=required)
+    schema["additionalProperties"] = False
+    return schema
 
 
 def tool_from_function(
@@ -60,13 +62,13 @@ def tool_from_function(
 
     from firstcoder.tools.types import Tool
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name=tool_name,
             description=tool_description,
             parameters=function_to_parameters(func),
         ),
-        executor=func,
+        function=func,
     )
 
 
@@ -84,3 +86,17 @@ def _annotation_to_json_type(annotation: Any) -> str:
         return PYTHON_TYPE_TO_JSON_TYPE[origin]
 
     return "string"
+
+
+def _annotation_schema(annotation: Any) -> dict[str, Any]:
+    import types
+    import typing
+    origin = get_origin(annotation)
+    if origin in (types.UnionType, typing.Union):
+        return {"anyOf": [_annotation_schema(arg) for arg in get_args(annotation)]}
+    schema = {"type": _annotation_to_json_type(annotation)}
+    if origin is list and get_args(annotation):
+        schema["items"] = _annotation_schema(get_args(annotation)[0])
+    if origin is dict and len(get_args(annotation)) == 2:
+        schema["additionalProperties"] = _annotation_schema(get_args(annotation)[1])
+    return schema

@@ -57,7 +57,7 @@ def create_apply_patch_tool(root: str | Path, *, access: SandboxAccess | None = 
         except ValueError as exc:
             message = str(exc)
             if message == "没有找到要替换的内容":
-                message += "。请先用 view 重新读取目标区域，必要时用 grep 定位最新文本后重建 patch。"
+                message += "。请先用 Read 重新读取目标区域，必要时用 Grep 定位最新文本后重建 patch。"
             return make_error_result("apply_patch", message)
 
         no_op = not outcome["changed_files"]

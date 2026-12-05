@@ -37,8 +37,8 @@ def create_edit_tool(root: str | Path, *, access: SandboxAccess | None = None) -
         if count == 0:
             return make_error_result(
                 "edit",
-                "没有找到匹配内容。请先用 view 重新读取目标区域，必要时用 grep 定位最新文本后再编辑。",
-                recovery_tools=["view", "grep"],
+                "没有找到匹配内容。请先用 Read 重新读取目标区域，必要时用 Grep 定位最新文本后再编辑。",
+                recovery_tools=["Read", "Grep"],
             )
         if count > 1 and not replace_all:
             return make_error_result("edit", f"匹配内容出现 {count} 次；请提供更精确的 old，或启用 replace_all")
@@ -62,7 +62,7 @@ def create_edit_tool(root: str | Path, *, access: SandboxAccess | None = None) -
             diff_truncated=diff_truncated,
         )
 
-    tool = tool_from_function(edit)
+    tool = tool_from_function(edit, name="Edit")
     tool.permission = ToolPermissionSpec(
         action=PermissionAction.WRITE_PATH,
         target_arg="path",

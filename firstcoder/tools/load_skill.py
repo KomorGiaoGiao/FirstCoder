@@ -57,11 +57,11 @@ def create_load_skill_tool(catalog: SkillCatalog, writer: SessionEventWriter) ->
         required=["name"],
     )
     parameters["additionalProperties"] = False
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="load_skill",
             description="Load the full instructions for one available skill by exact name before following it.",
             parameters=parameters,
         ),
-        executor=load_skill,
+        function=load_skill,
     )
