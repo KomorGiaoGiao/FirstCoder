@@ -108,6 +108,10 @@ dependencies and acceptance criteria. Each node is independently evaluated after
 Passing a node persists its evidence, completes it, and triggers the existing task-switch
 context compaction before the next node runs. Failed evaluations continue the current node.
 Planner and evaluator use the currently selected model with read-only tools.
+Invalid evaluator JSON or fields get up to two correction retries (three attempts total)
+with the same execution evidence and validation feedback. Exhaustion pauses the goal;
+format retries do not rerun the node or count as valid evaluations. Provider-call,
+timeout, and cancellation limits still apply.
 
 Use `/goal status`, `/goal pause`, `/goal resume`, and `/goal clear` to control execution.
 Progress and pending compaction survive session recovery. Repeated gaps (twice), external

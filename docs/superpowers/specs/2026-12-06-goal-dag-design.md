@@ -15,6 +15,13 @@ record a task switch, run the existing TASK_HASH_CHANGED compaction pipeline,
 and only then select the next ready node. Failed evaluations do not trigger a
 switch. Ordinary high-watermark compaction remains available within a node.
 
+Evaluator output validation allows three total attempts. Each correction retry
+receives the validation error and the same node contract, message anchor, and
+execution evidence. Only JSON/schema validation failures are retried; role or
+provider failures propagate. Invalid output never increments evaluation counters
+or triggers acceptance or compaction, and three invalid outputs pause the goal.
+Retries remain subject to the turn's provider-call, timeout, and cancellation limits.
+
 The goal contract, current node, accepted evidence, retry counters, and pending
 switch survive JSONL replay. Pausing, cancellation, limits, invalid role output,
 provider failures, and failed compaction must never imply completion. Resume

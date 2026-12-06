@@ -150,12 +150,55 @@ def test_goal_main_model_cannot_complete_or_rewire_host_graph(tmp_path, streamin
 @pytest.mark.parametrize("bad", ["not json", {"task_id": "wrong"}, verdict("fix"), verdict(decision="bogus"),
                                  verdict(decision=["continue"]), verdict(decision="blocked", blocker_key="")])
 def test_invalid_verdict_pauses_without_completing_or_compacting(tmp_path, bad):
-    session, provider, compactor, loop = setup(tmp_path, [response(plan()), response("Attempt"), response(bad)])
+    session, provider, compactor, loop = setup(tmp_path, [response(plan()), response("Attempt"),
+                                                       *[response(bad) for _ in range(3)]])
     loop._run_user_turn_sync("/goal Fix it")
     view = session.rebuild_view()
-    assert view.metadata["goal"]["status"] == "paused"
+    state = view.metadata["goal"]
+    assert state["status"] == "paused"
+    assert "Evaluator output rejected after 3 attempts" in state["message"]
+    assert state["rounds"] == state["step_rounds"] == 0
+    assert not state["evidence"] and state["pending_switch"] is None
     assert [t.status for t in view.task_plan.tasks] == ["in_progress", "pending"]
+    assert len(provider.requests) == 5
+    assert not any(e.type in {"goal_step_evaluated", "goal_switch_completed"}
+                   for e in session.store.list_events(session.session_id))
     assert not compactor.switches
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+def test_invalid_evaluator_output_retries_same_evidence_before_switching(tmp_path, streaming):
+    import anyio
+    (tmp_path / "implementation.txt").write_text("actual implementation", encoding="utf-8")
+    read = ToolCall(id="main-read", name="Read", arguments={"path": "implementation.txt"})
+    session, provider, compactor, loop = setup(tmp_path, [response(plan()), response("", calls=[read]),
+        response("Inspection evidence"), response("not json"), response(verdict("fix")), response(verdict()),
+        response("Fix evidence"), response(verdict("fix"))], tools=[create_view_tool(tmp_path)])
+    complete = provider.complete
+
+    def check_unaccepted(request):
+        if 3 <= len(provider.requests) <= 5:
+            state = session.rebuild_view().metadata["goal"]
+            assert state["rounds"] == state["step_rounds"] == 0
+            assert state["current_task_id"] == "inspect" and not state["evidence"]
+            assert state["pending_switch"] is None and not compactor.switches
+        return complete(request)
+
+    provider.complete = check_unaccepted
+    anyio.run(lambda: loop.run_user_turn("/goal Fix it", streaming=streaming))
+    inputs = [json.loads(request.messages[1].content) for request in provider.requests[3:6]]
+    errors = [item.pop("format_error", "") for item in inputs]
+    assert errors[0] == ""
+    assert "valid JSON" in errors[1]
+    assert "task_id does not match" in errors[2]
+    assert inputs[0] == inputs[1] == inputs[2]
+    assert "Inspection evidence" in json.dumps(inputs[0]["execution"])
+    assert "actual implementation" in json.dumps(inputs[0]["execution"])
+    assert len(provider.requests) == 8
+    state = session.rebuild_view().metadata["goal"]
+    assert state["status"] == "complete" and state["rounds"] == 2
+    assert len(compactor.switches) == 2
+    assert len([e for e in session.store.list_events(session.session_id) if e.type == "goal_step_evaluated"]) == 2
 
 
 @pytest.mark.parametrize("decision,count,key", [("continue", 2, ""), ("blocked", 3, "missing_credential")])
@@ -235,6 +278,44 @@ def test_provider_call_budget_includes_planner_and_evaluator(tmp_path):
     assert len(provider.requests) == 2 and not compactor.switches
 
 
+@pytest.mark.parametrize("max_calls", [3, 4])
+def test_evaluator_format_retries_respect_provider_call_budget(tmp_path, max_calls):
+    session, provider, compactor, loop = setup(tmp_path, [response(plan()), response("Attempt"),
+                                                       response("not json"), response("not json")],
+                                               limits=AgentLoopLimits(max_provider_calls=max_calls))
+    result = loop._run_user_turn_sync("/goal Fix it")
+    assert result.response.finish_reason == "provider_call_limit"
+    state = session.rebuild_view().metadata["goal"]
+    assert state["status"] == "paused" and state["rounds"] == 0
+    assert len(provider.requests) == max_calls and not compactor.switches
+
+
+@pytest.mark.parametrize("finish_reason", ["interrupted", "turn_timeout"])
+def test_evaluator_format_retry_can_be_cancelled_or_timed_out(tmp_path, finish_reason):
+    token = CancellationToken()
+    now = [0]
+    session, provider, compactor, loop = setup(tmp_path, [response(plan()), response("Attempt"),
+                                                       response("not json"), response("not json")],
+        cancellation_token=token, clock=lambda: now[0], limits=AgentLoopLimits(max_turn_seconds=1))
+    complete = provider.complete
+
+    def stop_retry(request):
+        result = complete(request)
+        if len(provider.requests) == 4:
+            if finish_reason == "interrupted":
+                token.cancel()
+            else:
+                now[0] = 2
+        return result
+
+    provider.complete = stop_retry
+    result = loop._run_user_turn_sync("/goal Fix it")
+    assert result.response.finish_reason == finish_reason
+    state = session.rebuild_view().metadata["goal"]
+    assert state["status"] == "paused" and state["rounds"] == 0 and not state["evidence"]
+    assert len(provider.requests) == 4 and not compactor.switches
+
+
 def test_cancellation_during_compaction_preserves_pending_switch(tmp_path):
     token = CancellationToken()
     session, provider, compactor, loop = setup(tmp_path, [response(plan()), response("Inspection"), response(verdict())], cancellation_token=token)
@@ -253,7 +334,8 @@ def test_cancellation_during_compaction_preserves_pending_switch(tmp_path):
 
 
 def test_goal_graph_is_protected_at_service_boundary_and_clear_releases_it(tmp_path):
-    session, provider, _, loop = setup(tmp_path, [response(plan()), response("Attempt"), response("malformed")])
+    session, provider, _, loop = setup(tmp_path, [response(plan()), response("Attempt"),
+                                               *[response("malformed") for _ in range(3)]])
     loop._run_user_turn_sync("/goal Fix it")
     service = TaskPlanService(store=session.store, writer=session.writer)
     with pytest.raises(TaskPlanCommandError, match="controller owns"):

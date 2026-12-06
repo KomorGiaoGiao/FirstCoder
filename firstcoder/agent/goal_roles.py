@@ -41,6 +41,7 @@ candidate_complete: every criterion of THIS NODE holds with usable evidence. The
 blocked: progress requires an external prerequisite or user decision after reasonable attempts;
 use a stable lowercase snake_case blocker_key identifying the prerequisite. Ordinary fixable errors require continue.
 blocker_key must be empty for continue and candidate_complete. Always echo the supplied task_id.
+If format_error is nonempty, correct the reported output validation error using the same supplied execution evidence.
 """
 
 

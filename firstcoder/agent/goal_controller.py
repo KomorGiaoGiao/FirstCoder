@@ -18,6 +18,7 @@ from firstcoder.planning.projection import ready_task_ids
 from firstcoder.planning.service import TaskPlanService
 
 GOAL_RESTRICTED_TOOLS = frozenset({"task_create", "task_update", "task_revise", "task_boundary", "delegate"})
+EVALUATOR_MAX_ATTEMPTS = 3
 
 
 class GoalController:
@@ -207,8 +208,17 @@ class GoalController:
                 break
         inputs = {"objective": self.state.objective, "node": asdict(task), "basis_message_id": basis_message_id,
                   "execution": list(reversed(messages)), "accepted_evidence": self.state.evidence}
-        raw = await self.roles.run(EVALUATOR_PROMPT, inputs, purpose="goal_evaluator")
-        verdict = GoalVerdict.parse(raw, task_id=task.id)
+        format_error = ""
+        for _ in range(EVALUATOR_MAX_ATTEMPTS):
+            raw = await self.roles.run(EVALUATOR_PROMPT, {**inputs, "format_error": format_error}, purpose="goal_evaluator")
+            try:
+                verdict = GoalVerdict.parse(raw, task_id=task.id)
+            except GoalError as error:
+                format_error = str(error)
+            else:
+                break
+        else:
+            raise GoalError(f"Evaluator output rejected after {EVALUATOR_MAX_ATTEMPTS} attempts: {format_error}")
         self.state.rounds += 1
         self.state.step_rounds += 1
         evaluation = {"goal_id": self.state.id, "basis_message_id": basis_message_id, **asdict(verdict)}
