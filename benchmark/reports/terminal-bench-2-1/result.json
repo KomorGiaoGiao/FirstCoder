@@ -1,0 +1,135 @@
+{
+    "id": "35a0e0b6-33bf-456e-8bbc-0fe2b2ff9348",
+    "started_at": "2026-12-03T15:49:56.082834",
+    "updated_at": "2026-12-05T11:44:57.834324",
+    "finished_at": "2026-12-05T11:44:57.834324",
+    "n_total_trials": 89,
+    "stats": {
+        "n_completed_trials": 89,
+        "n_errored_trials": 5,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "firstcoder__deepseek-flash__terminal-bench-2-1-69671fbaac6d67a7ef0dfec016cc38a64ef7a77c": {
+                "n_trials": 85,
+                "n_errors": 5,
+                "metrics": [
+                    {
+                        "mean": 0.7191011235955056
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "1.0": [
+                            "kv-store-grpc__7azyFmU",
+                            "large-scale-text-editing__tcZj3F7",
+                            "polyglot-c-py__vaCReFN",
+                            "fix-git__UYFBWff",
+                            "winning-avg-corewars__WQV9Lpt",
+                            "overfull-hbox__ZFaLqYJ",
+                            "path-tracing__f3qHRbd",
+                            "vulnerable-secret__tCbBkAJ",
+                            "model-extraction-relu-logits__nhFTexe",
+                            "multi-source-data-merger__BW3y27d",
+                            "compile-compcert__cWXK423",
+                            "portfolio-optimization__cY55KNZ",
+                            "crack-7z-hash__Jx3XExn",
+                            "sqlite-db-truncate__pFDsCfs",
+                            "query-optimize__TVcpyXg",
+                            "git-leak-recovery__8F5sj42",
+                            "sparql-university__gCt4CUq",
+                            "code-from-image__T562PEa",
+                            "extract-elf__P6PskEb",
+                            "path-tracing-reverse__SqVLfPu",
+                            "log-summary-date-ranges__RUwoqrq",
+                            "modernize-scientific-stack__RmwVgZy",
+                            "password-recovery__H6vQ429",
+                            "feal-linear-cryptanalysis__zENb3Cd",
+                            "rstan-to-pystan__TFvZWcw",
+                            "schemelike-metacircular-eval__XAdPzjo",
+                            "bn-fit-modify__PYQjvMQ",
+                            "fix-code-vulnerability__Cvhc7Ap",
+                            "distribution-search__zNv8Rrx",
+                            "circuit-fibsqrt__aLvZ8pJ",
+                            "chess-best-move__vnbBthy",
+                            "constraints-scheduling__rbdoUBi",
+                            "merge-diff-arc-agi-task__kUYmwYN",
+                            "build-cython-ext__mGHGGZK",
+                            "feal-differential-cryptanalysis__FrQ2qT9",
+                            "openssl-selfsigned-cert__bWqGDV4",
+                            "build-pov-ray__QK2sUj4",
+                            "largest-eigenval__K65NktG",
+                            "polyglot-rust-c__zzEcxZw",
+                            "count-dataset-tokens__UBvwH4s",
+                            "torch-tensor-parallelism__CyxMMVq",
+                            "pypi-server__yGfpvgj",
+                            "mteb-leaderboard__8juTU9n",
+                            "headless-terminal__4ABNeeJ",
+                            "sanitize-git-repo__sJGeUP5",
+                            "gpt2-codegolf__ksj5UWk",
+                            "custom-memory-heap-crash__fysysK2",
+                            "regex-chess__kMNrjq8",
+                            "video-processing__3EgtCkx",
+                            "cancel-async-tasks__HmKZLZU",
+                            "cobol-modernization__iSHCaTC",
+                            "regex-log__UpJtNrn",
+                            "reshard-c4-data__ThDSBtB",
+                            "protein-assembly__epy4vR9",
+                            "sqlite-with-gcov__8MQ4KpE",
+                            "write-compressor__zbfaMMU",
+                            "dna-insert__zRcXS2r",
+                            "git-multibranch__fUXukSh",
+                            "llm-inference-batching-scheduler__4NRbPpw",
+                            "db-wal-recovery__8bPjzt8",
+                            "mailman__imNSe7Z",
+                            "torch-pipeline-parallelism__CTmYK6F",
+                            "prove-plus-comm__G9dunsB",
+                            "financial-document-processor__VjD8zF8"
+                        ],
+                        "0.0": [
+                            "gcode-to-text__NnRtuaa",
+                            "raman-fitting__7ptxNyx",
+                            "build-pmars__SeJAqHB",
+                            "qemu-startup__R5dpLiV",
+                            "break-filter-js-from-html__HT3K97f",
+                            "pytorch-model-cli__Ha8prp7",
+                            "qemu-alpine-ssh__obzEUM7",
+                            "tune-mjcf__E77dncH",
+                            "adaptive-rejection-sampler__x88gcYs",
+                            "pytorch-model-recovery__Mfe77xY",
+                            "make-mips-interpreter__h3fedtR",
+                            "make-doom-for-mips__vaMfMgn",
+                            "dna-assembly__yyoiZuK",
+                            "filter-js-from-html__X6pMEnU",
+                            "nginx-request-logging__H8DieTm",
+                            "extract-moves-from-video__7sCiQPd",
+                            "mteb-retrieve__J8LZYXF",
+                            "caffe-cifar-10__ua8mjhN",
+                            "configure-git-webserver__qYswMZN",
+                            "fix-ocaml-gc__BGc8jGo",
+                            "sam-cell-seg__7JsRRsy"
+                        ]
+                    }
+                },
+                "exception_stats": {
+                    "NonZeroAgentExitCodeError": [
+                        "install-windows-3.11__aRFfZpi",
+                        "train-fasttext__5Wto4jx",
+                        "extract-moves-from-video__7sCiQPd",
+                        "mcmc-sampling-stan__6thovxm"
+                    ],
+                    "RuntimeError": [
+                        "hf-model-inference__kWtKUNs"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": null,
+        "n_cache_tokens": null,
+        "n_output_tokens": null,
+        "cost_usd": null
+    }
+}

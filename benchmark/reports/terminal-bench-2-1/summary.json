@@ -1,0 +1,66 @@
+{
+  "run_dir": ".",
+  "total_trials": 89,
+  "environment_successes": 88,
+  "agent_setup_successes": 87,
+  "explicit_reward_count": 85,
+  "reward_passes": 64,
+  "exception_categories": {
+    "NonZeroAgentExitCodeError": 4,
+    "RuntimeError": 1
+  },
+  "failure_categories": {
+    "passed": 64,
+    "reward_zero": 21,
+    "reward_missing": 2,
+    "environment_setup": 1,
+    "agent_setup": 1
+  },
+  "telemetry": {
+    "trials_with_telemetry": 85,
+    "turns": 85,
+    "status_counts": {
+      "completed": 84,
+      "errored": 1
+    },
+    "stop_reason_counts": {
+      "stop": 84,
+      "network_error": 1
+    },
+    "provider_failure_categories": {
+      "network_error": 1
+    },
+    "average_provider_calls": 49.62352941176471,
+    "average_provider_retries": 0.11764705882352941,
+    "average_tool_calls": 52.84705882352941,
+    "average_tool_failures": 4.682352941176471,
+    "average_repeated_tool_calls": 0.4470588235294118,
+    "average_validation_count": 6.329411764705882,
+    "average_elapsed_seconds": 2507.290406152941,
+    "completion_gate_turns": 50
+  },
+  "environment_success_rate": 0.9887640449438202,
+  "agent_setup_success_rate": 0.9775280898876404,
+  "agent_setup_conditional_rate": 0.9886363636363636,
+  "reward_only_pass_rate": 0.7529411764705882,
+  "end_to_end_pass_rate": 0.7191011235955056,
+  "run": {
+    "name": "terminal-bench-2-1",
+    "model_name": "deepseek/deepseek-flash",
+    "harbor_version": "0.18.0",
+    "dataset_source": "terminal-bench-2-69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+    "n_concurrent_trials": 2,
+    "max_tool_rounds": 100000,
+    "max_turn_seconds": 86400000,
+    "timeout_multiplier": 1000000,
+    "goal_enabled": false,
+    "recovered_run": true,
+    "strict_single_attempt_result": false,
+    "finished_at_recorded": "2026-12-05T11:44:57.834324",
+    "finished_at_timezone": "not recorded",
+    "result_sha256": "fe39605deed82f53d1ff8fe1d1b465bf8200bc30d3c8e0819861467031faf376",
+    "lock_sha256": "e01666b96f1d0a48d3f9bd70de5451bbcd2f3e0995feecbb1d5f365359299d83",
+    "total_token_usage_available": false,
+    "cost_usd": null
+  }
+}
