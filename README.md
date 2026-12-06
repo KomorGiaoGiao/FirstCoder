@@ -103,6 +103,16 @@ firstcoder --interactive
 - Session persistence, resume flow, and context compaction
 - Skills, provider adapters, and clean modules for study and modification
 
+Use `/goal <objective>` to explicitly start a goal. A separate planner creates a DAG with
+dependencies and acceptance criteria. Each node is independently evaluated after execution.
+Passing a node persists its evidence, completes it, and triggers the existing task-switch
+context compaction before the next node runs. Failed evaluations continue the current node.
+Planner and evaluator use the currently selected model with read-only tools.
+
+Use `/goal status`, `/goal pause`, `/goal resume`, and `/goal clear` to control execution.
+Progress and pending compaction survive session recovery. Repeated gaps (twice), external
+blockers (three times), or ten unsuccessful evaluations of one node pause the goal.
+
 ## Configuration
 
 Create a starter config:

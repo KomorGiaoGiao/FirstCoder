@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Literal
 
 import anyio
@@ -15,6 +16,9 @@ from firstcoder.agent.ports import ContextManagerLike
 from firstcoder.agent.loop_limits import AgentLoopLimits, AgentLoopStopReason
 from firstcoder.agent.provider_retry import DEFAULT_PROVIDER_RETRY_POLICY, ProviderRetryPolicy
 from firstcoder.agent.execution_evidence import ExecutionEvidence, is_mutation_result
+from firstcoder.agent.goal_controller import GOAL_RESTRICTED_TOOLS, GoalController
+from firstcoder.agent.goal_roles import GoalRoleRunner
+from firstcoder.planning.goal import GoalError
 from firstcoder.agent.runtime_capabilities import AgentRuntimeCapabilities, PLANNING_TOOL_NAMES
 from firstcoder.agent.session import AgentSession, PendingPermissionExecution
 from firstcoder.agent.stagnation import StagnationGuard, append_guidance
@@ -52,7 +56,7 @@ from firstcoder.tools.background import create_background_cancel_tool, create_ba
 from firstcoder.agent.subagent import SubagentRunner
 from firstcoder.tools.delegate import create_delegate_tool
 from firstcoder.tools.hidden import HIDDEN_TOOL_STATUS_NAMES
-from firstcoder.tools.types import Tool, ToolResult, make_error_result
+from firstcoder.tools.types import Tool, ToolContext, ToolResult, make_error_result
 
 
 MAX_COMPLETION_GATE_ATTEMPTS = 2
@@ -186,6 +190,14 @@ class AgentLoop:
         )
         self._ensure_background_control_tools()
         self._ensure_delegate_tool()
+        self.goal = GoalController(
+            session=session,
+            roles=GoalRoleRunner(session=session, provider=provider, options=self.request_options,
+                                 before_call=self._reserve_goal_call, check_cancelled=self._check_goal_running,
+                                 context=self._goal_tool_context),
+            compact=self._compact_after_task_hash_changed,
+            check_running=self._check_goal_running,
+        )
 
     async def run_user_turn(
         self,
@@ -264,7 +276,12 @@ class AgentLoop:
         self._check_cancelled()
         message_id = self.session.append_user_message(content, attachments=attachments)
         try:
-            if self._initialize_active_task_if_missing(message_id) is None:
+            initial = self._initialize_active_task_if_missing(message_id)
+            if content.strip().split(maxsplit=1)[0:1] == ["/goal"]:
+                output = anyio.run(self.goal.prepare, content)
+                if output is not None:
+                    return self._complete_turn(self._goal_response(output))
+            elif initial is None and not self.goal.active:
                 self._classify_task_boundary(message_id)
         except _AgentLoopLimitReached as exc:
             return self._complete_turn(self._limit_response(exc.reason))
@@ -387,7 +404,12 @@ class AgentLoop:
         self._check_cancelled()
         message_id = self.session.append_user_message(content, attachments=attachments)
         try:
-            if self._initialize_active_task_if_missing(message_id) is None:
+            initial = self._initialize_active_task_if_missing(message_id)
+            if content.strip().split(maxsplit=1)[0:1] == ["/goal"]:
+                output = await self.goal.prepare(content)
+                if output is not None:
+                    return self._complete_turn(self._goal_response(output))
+            elif initial is None and not self.goal.active:
                 await self._classify_task_boundary_async(message_id)
         except _AgentLoopLimitReached as exc:
             return self._complete_turn(self._limit_response(exc.reason))
@@ -778,6 +800,13 @@ class AgentLoop:
 
         guardrail_stop = False
         try:
+            if self.goal.active:
+                async def segment():
+                    def run():
+                        response = self._drop_unsupported_tool_calls(complete_once(tool_choice=initial_tool_choice))
+                        return self._continue_tool_loop_from_response(response, complete_once, self._tool_rounds_completed)
+                    return await anyio.to_thread.run_sync(run)
+                return anyio.run(self._drive_goal, segment)
             if self.max_tool_rounds is not None and self._tool_rounds_completed >= self.max_tool_rounds:
                 return self._complete_turn(self._limit_response(AgentLoopStopReason.TOOL_ROUND_LIMIT))
             response = self._drop_unsupported_tool_calls(complete_once(tool_choice=initial_tool_choice))
@@ -789,7 +818,7 @@ class AgentLoop:
             )
             if pending_input is not None:
                 return self._pending_turn_result(pending_input)
-            if response.finish_reason != AgentLoopStopReason.TOOL_ROUND_LIMIT.value:
+            if response.finish_reason != AgentLoopStopReason.TOOL_ROUND_LIMIT.value and not self.goal.owns_graph:
                 response, pending_input, tool_rounds = self._run_task_plan_reconciliation_if_needed(
                     response,
                     complete_once,
@@ -827,6 +856,11 @@ class AgentLoop:
 
         guardrail_stop = False
         try:
+            if self.goal.active:
+                async def segment():
+                    response = self._drop_unsupported_tool_calls(await complete_once(tool_choice=initial_tool_choice))
+                    return await self._continue_tool_loop_from_response_async(response, complete_once, self._tool_rounds_completed)
+                return await self._drive_goal(segment)
             if self.max_tool_rounds is not None and self._tool_rounds_completed >= self.max_tool_rounds:
                 return self._complete_turn(self._limit_response(AgentLoopStopReason.TOOL_ROUND_LIMIT))
             response = self._drop_unsupported_tool_calls(await complete_once(tool_choice=initial_tool_choice))
@@ -838,7 +872,7 @@ class AgentLoop:
             )
             if pending_input is not None:
                 return self._pending_turn_result(pending_input)
-            if response.finish_reason != AgentLoopStopReason.TOOL_ROUND_LIMIT.value:
+            if response.finish_reason != AgentLoopStopReason.TOOL_ROUND_LIMIT.value and not self.goal.owns_graph:
                 response, pending_input, tool_rounds = await self._run_task_plan_reconciliation_if_needed_async(
                     response,
                     complete_once,
@@ -869,6 +903,40 @@ class AgentLoop:
 
         return self._complete_turn(response)
 
+    async def _drive_goal(self, execute_segment) -> AgentTurnResult:
+        try:
+            await self.goal.advance()
+            while self.goal.active:
+                self._check_goal_running()
+                if self.max_tool_rounds is not None and self._tool_rounds_completed >= self.max_tool_rounds:
+                    return self._complete_turn(self._limit_response(AgentLoopStopReason.TOOL_ROUND_LIMIT))
+                response, pending_input, _ = await execute_segment()
+                if pending_input is not None:
+                    return self._pending_turn_result(pending_input)
+                if response.finish_reason not in {None, "stop"}:
+                    self.goal.pause(f"Execution stopped: {response.finish_reason}")
+                    return self._complete_turn(response)
+                basis = self.session.append_assistant_response(response)
+                await self.goal.evaluate(basis)
+            return self._complete_turn(self._goal_response(self.goal.report()))
+        except GoalError as error:
+            return self._complete_turn(self._goal_response(self.goal.pause(str(error))))
+
+    def _goal_response(self, text: str) -> ChatResponse:
+        return ChatResponse(provider=self.provider.name, model=self.provider.model, content=text, finish_reason="stop")
+
+    def _check_goal_running(self) -> None:
+        self._check_cancelled()
+        self._check_turn_timeout()
+
+    def _reserve_goal_call(self) -> None:
+        self._check_goal_running()
+        self._reserve_provider_call()
+
+    def _goal_tool_context(self) -> ToolContext:
+        root = self.session.permission_manager.policy.project_root if self.session.permission_manager else Path.cwd()
+        return ToolContext(workspace_root=root, cwd=root, cancellation_token=self.cancellation_token, mode="plan")
+
     def _pending_turn_result(self, pending_input: UserInputRequest) -> AgentTurnResult:
         self._persist_turn_telemetry(
             status="paused",
@@ -878,6 +946,8 @@ class AgentLoop:
         return AgentTurnResult(status=AgentTurnStatus.WAITING_FOR_USER_INPUT, pending_input=pending_input)
 
     def _complete_turn(self, response: ChatResponse) -> AgentTurnResult:
+        if response.finish_reason not in {None, "stop"}:
+            self.goal.pause(f"Execution stopped: {response.finish_reason}")
         self.session.append_assistant_response(response)
         status = "completed"
         if response.finish_reason == "interrupted":
@@ -1237,6 +1307,9 @@ class AgentLoop:
                 ChatMessage(role="system", content=runtime_instruction),
             ]
         acceptance_contract = self.execution_evidence.render_acceptance_contract()
+        goal_instruction = self.goal.instruction()
+        if goal_instruction:
+            system_prefix = [*system_prefix, ChatMessage(role="system", content=goal_instruction)]
         if acceptance_contract:
             system_prefix = [
                 *system_prefix,
@@ -1255,6 +1328,8 @@ class AgentLoop:
             return []
         definitions = []
         for definition in self.session.tool_registry.definitions():
+            if self.goal.owns_graph and definition.name in GOAL_RESTRICTED_TOOLS:
+                continue
             if definition.name in HIDDEN_TOOL_STATUS_NAMES:
                 continue
             if definition.name == "think" and not self.runtime_capabilities.expose_think_tool:
@@ -1356,6 +1431,8 @@ class AgentLoop:
             )
 
     def _validate_tool_call(self, tool_call: ToolCall) -> ToolResult | None:
+        if self.goal.owns_graph and tool_call.name in GOAL_RESTRICTED_TOOLS:
+            return make_error_result(tool_call.name, "The goal controller owns the graph and task switches; finish the current node for independent evaluation.")
         validation_error = self._validate_mcp_tool_call(tool_call)
         if validation_error is not None:
             return validation_error
@@ -1504,6 +1581,7 @@ class AgentLoop:
             self.session.writer.append_agent_turn_telemetry(payload)
 
     def _persist_errored_turn(self, exc: BaseException) -> None:
+        self.goal.pause(f"Execution stopped: {type(exc).__name__}")
         if not self.turn_telemetry.active:
             return
         if (

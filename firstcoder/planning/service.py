@@ -45,9 +45,11 @@ class TaskPlanService:
         *,
         store: JsonlSessionStore,
         writer: SessionEventWriter,
+        goal_id: str | None = None,
     ) -> None:
         self._store = store
         self._writer = writer
+        self._goal_id = goal_id
 
     def current(self) -> TaskPlan | None:
         """Return the authoritative plan rebuilt from the event log."""
@@ -127,6 +129,10 @@ class TaskPlanService:
         lock_path = lock_dir / f"task-plan-{digest}.lock"
 
         with thread_lock, portalocker.Lock(lock_path, mode="a+b", flags=portalocker.LOCK_EX):
+            goal = self._store.rebuild_session_view(self._writer.session_id).metadata.get("goal")
+            if isinstance(goal, dict) and goal.get("status") in {"planning", "active", "paused"}:
+                if self._goal_id != goal.get("id"):
+                    raise TaskPlanCommandError("The goal controller owns this task graph; only independent evaluation can complete nodes")
             yield
 
     def _require_current_plan(self, operation: str) -> TaskPlan:

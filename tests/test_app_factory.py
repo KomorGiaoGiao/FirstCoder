@@ -196,6 +196,8 @@ def test_create_firstcoder_app_wires_session_commands_context_and_chat(tmp_path:
     assert isinstance(app.chat_runner, AgentChatRunner)
     assert (tmp_path / ".firstcoder" / "sessions" / "sess_test.jsonl").exists()
     assert "Session: sess_test" in app.command_handler.handle("/context").output
+    assert "No goal" in app.command_handler.handle("/goal status").output
+    assert app.command_handler.handle("/goal Fix it").action == {"type": "submit_chat", "text": "/goal Fix it"}
     assert "Sessions:" in app.command_handler.handle("/sessions").output
     assert "/resume" in app.command_handler.handle("/help").output
     response = app.chat_runner.run_user_turn("你好")

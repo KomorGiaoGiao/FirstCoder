@@ -76,7 +76,7 @@ def create_tasks(
     normalized_mode = _parse_mode(mode)
     raw_tasks = _require_list(tasks, field="tasks")
 
-    if current_plan is not None and normalized_mode != current_plan.mode:
+    if current_plan is not None and normalized_mode != current_plan.mode and not start_new_plan:
         raise TaskPlanCommandError(f"cannot switch task plan mode from {current_plan.mode} to {normalized_mode}")
     if current_plan is None and not raw_tasks:
         raise TaskPlanCommandError("initial task plan must contain at least one task")

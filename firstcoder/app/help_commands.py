@@ -20,6 +20,8 @@ HELP_COMMANDS = [
     ("/skills", "Pick a skill to reference."),
     ("/skill <name>", "Show skill details."),
     ("/context", "Inspect context state."),
+    ("/goal <objective>", "Plan a DAG and run independently evaluated nodes."),
+    ("/goal status|pause|resume|clear", "Inspect or control the current goal."),
     ("/audit cache [session_id]", "Inspect provider cache usage and prefix changes."),
     ("/compact status", "Show compaction status."),
     ("/compact", "Compact context now."),

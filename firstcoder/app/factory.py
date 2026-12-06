@@ -12,6 +12,7 @@ from firstcoder.agent.processes import ProcessManager
 from firstcoder.agent.runtime_capabilities import AgentRuntimeCapabilities
 from firstcoder.app.commands import CacheAuditCommandHandler, ContextCommandHandler
 from firstcoder.app.help_commands import HelpCommandHandler
+from firstcoder.app.goal_commands import GoalCommandHandler
 from firstcoder.app.mcp_commands import McpCommandHandler
 from firstcoder.app.model_commands import ModelCommandHandler, ModelState
 from firstcoder.app.model_state import ModelSelectionState, ModelStateStore
@@ -283,6 +284,7 @@ def create_firstcoder_app(
     command_handler = CompositeCommandHandler(
         [
             HelpCommandHandler(),
+            GoalCommandHandler(session=current, runner=chat_runner),
             McpCommandHandler(mcp_manager),
             ModelCommandHandler(model_switcher),
             session_handler,

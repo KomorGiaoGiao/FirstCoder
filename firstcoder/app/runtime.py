@@ -153,6 +153,11 @@ class AgentChatRunner:
             if self._active_cancellation_token is not None:
                 self._active_cancellation_token.cancel()
 
+    @property
+    def is_running(self) -> bool:
+        with self._cancellation_lock:
+            return self._active_cancellation_token is not None
+
     def _begin_cancellable_turn(self) -> CancellationToken:
         token = CancellationToken()
         with self._cancellation_lock:
