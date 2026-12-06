@@ -32,6 +32,14 @@ adapter. For each task it stages only `pyproject.toml`, `README.md`, and
 `firstcoder/`, creates an isolated agent virtual environment, and runs one
 non-interactive `firstcoder --benchmark` turn in Harbor's task directory.
 
+Fresh benchmark tasks automatically enter `/goal <instruction>`: the planner
+creates a DAG, the host executes ready nodes, and independent evaluation must
+pass before task-switch compaction and advancement. The original instruction
+remains the benchmark specification. Explicit `/goal` commands are not wrapped
+again, and session-resume messages, including permitted Aider feedback, are
+passed through unchanged. Planner and evaluator inherit the benchmark rules
+and can use only their existing read-only tools.
+
 The adapter does not copy `.git`, `.venv`, local sessions, `.env`, or other
 workspace files. It receives the task instruction but does not inspect verifier
 files or inject hidden-test information into the prompt.

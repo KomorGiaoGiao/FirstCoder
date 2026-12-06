@@ -56,9 +56,13 @@ class GoalRoleRunner:
         self.context = context
 
     async def run(self, prompt: str, inputs: dict, *, purpose: str) -> str:
-        messages = [ChatMessage(role="system", content=prompt), ChatMessage(role="user", content=json.dumps(inputs, ensure_ascii=False))]
-        definitions = self.session.tool_registry.definitions(mode="plan", predicate=lambda tool: tool.name in READ_ONLY_NAMES and not tool.persistent_effect)
         capabilities = getattr(self.provider, "capabilities", None)
+        messages = []
+        if self.session.benchmark_task:
+            messages.extend(self.session.build_system_prefix(provider_name=self.provider.name,
+                provider_model=self.provider.model, provider_capabilities=capabilities))
+        messages.extend([ChatMessage(role="system", content=prompt), ChatMessage(role="user", content=json.dumps(inputs, ensure_ascii=False))])
+        definitions = self.session.tool_registry.definitions(mode="plan", predicate=lambda tool: tool.name in READ_ONLY_NAMES and not tool.persistent_effect)
         if capabilities is not None and not capabilities.supports_tools:
             definitions = []
         allowed = {item.name for item in definitions}

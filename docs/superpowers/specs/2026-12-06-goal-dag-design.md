@@ -6,6 +6,12 @@ with observable acceptance criteria and verification actions for every node.
 The existing revisioned TaskPlan is the sole execution graph; goal metadata
 retains the immutable contract and evaluation evidence.
 
+Harbor's `--benchmark` entry automatically starts fresh tasks through the same
+`/goal` command, while retaining the original benchmark specification. Explicit
+Goal commands and session-resume messages are passed through unchanged.
+Benchmark planner/evaluator conversations inherit the session's benchmark rules
+without importing the main conversation; their tools remain read-only.
+
 The host selects one ready node at a time. The implementing agent may use its
 ordinary authorized tools, but cannot mutate the host-owned graph. Whenever it
 finishes an execution segment, a separate model conversation evaluates the

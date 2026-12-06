@@ -97,6 +97,43 @@ def test_goal_runs_dag_with_independent_evaluation_and_switch_after_each_pass(tm
     assert session.rebuild_view().metadata["goal"]["status"] == "complete"
 
 
+def test_benchmark_entry_runs_goal_with_independent_evaluation_and_compaction(tmp_path, monkeypatch):
+    import firstcoder.cli as cli
+    from firstcoder.agent.runtime_capabilities import AgentRuntimeCapabilities
+
+    session, provider, compactor, loop = setup(tmp_path, [response(plan()), response("Inspection evidence"),
+        response(verdict()), response("Fix evidence"), response(verdict("fix"))],
+        runtime_capabilities=AgentRuntimeCapabilities.benchmark("Fix the observed defect"))
+    app = SimpleNamespace(
+        current_session=SimpleNamespace(session=session, set_permission_mode=session.set_permission_mode),
+        chat_runner=SimpleNamespace(run_user_turn=loop._run_user_turn_sync),
+    )
+    monkeypatch.setattr(cli, "create_cli_app", lambda config: app)
+    output = cli.run_benchmark_turn(cli.CliConfig(project_root=tmp_path, data_root=tmp_path / "data",
+        session_id=session.session_id, message="Fix the observed defect", benchmark=True))
+
+    state = session.rebuild_view().metadata.get("goal")
+    assert state is not None, "Benchmark tasks must enter the Goal planner automatically"
+    assert state["objective"] == "Fix the observed defect" and state["status"] == "complete"
+    assert all(task.status == "completed" for task in session.rebuild_view().task_plan.tasks)
+    assert len(provider.requests) == 5 and len(compactor.switches) == 2
+    assert "complete" in output.lower()
+
+
+def test_benchmark_goal_roles_inherit_benchmark_rules_without_execution_history(tmp_path):
+    session, provider, _, loop = setup(tmp_path, [response(plan()), response("Inspection evidence"),
+        response(verdict()), response("Fix evidence"), response(verdict("fix"))])
+    session.set_benchmark_task("Fix the observed defect")
+    loop._run_user_turn_sync("/goal Fix the observed defect")
+
+    for index in (0, 2, 4):
+        request = provider.requests[index]
+        instructions = "\n".join(message.content for message in request.messages if message.role == "system")
+        assert "Do not inspect, modify, disable, delete, or weaken verifier files" in instructions
+        assert not any(message.role in {"assistant", "tool"} for message in request.messages)
+    assert json.loads(provider.requests[0].messages[-1].content)["objective"] == "Fix the observed defect"
+
+
 def test_failed_evaluation_retries_same_node_without_switching(tmp_path):
     session, provider, compactor, loop = setup(tmp_path, [response(plan()), response("Attempt"),
         response(verdict(decision="continue", evidence="No implementation evidence", next_step="Read implementation.txt")),

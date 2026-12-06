@@ -213,7 +213,7 @@ def run_single_turn(config: CliConfig) -> str:
 
 
 def run_benchmark_turn(config: CliConfig) -> str:
-    """Run Harbor's non-interactive turn with benchmark-safe session settings."""
+    """Start fresh Harbor tasks as goals and preserve explicit resume messages."""
 
     app = create_cli_app(config)
     app.current_session.set_permission_mode(PermissionMode.BYPASS)
@@ -223,8 +223,11 @@ def run_benchmark_turn(config: CliConfig) -> str:
         config.max_tool_rounds,
         max_turn_seconds=config.max_turn_seconds,
     )
+    message = config.message
+    if not config.resume_session and message.strip().split(maxsplit=1)[0:1] != ["/goal"]:
+        message = f"/goal {message}"
     response = app.chat_runner.run_user_turn(
-        config.message,
+        message,
         attachments=_prepare_cli_attachments(config.attachments),
     )
     return response.content

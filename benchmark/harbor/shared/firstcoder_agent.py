@@ -2,6 +2,7 @@
 
 The adapter stages only the local FirstCoder package into each task container,
 then runs one non-interactive ``--benchmark`` turn in Harbor's task workdir.
+The CLI starts fresh tasks through the shared Goal planner/evaluator workflow.
 It intentionally does not inspect verifier files or inject benchmark-specific
 hints into the task instruction.
 """

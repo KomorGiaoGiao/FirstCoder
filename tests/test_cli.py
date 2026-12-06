@@ -569,7 +569,16 @@ def test_main_parses_benchmark_mode_for_single_message(tmp_path: Path):
     ]
 
 
-def test_run_benchmark_turn_uses_harbor_runtime_without_eval_adapter(tmp_path: Path, monkeypatch):
+@pytest.mark.parametrize("message,resume_session,expected_message", [
+    ("solve it", False, "/goal solve it"),
+    ("/goal solve it", False, "/goal solve it"),
+    ("/goal resume", True, "/goal resume"),
+    ("The tests are correct. Do not modify the tests.\nTesting errors:\nFAIL", True,
+     "The tests are correct. Do not modify the tests.\nTesting errors:\nFAIL"),
+])
+def test_run_benchmark_turn_starts_goal_and_preserves_resume_messages(
+    tmp_path: Path, monkeypatch, message, resume_session, expected_message,
+):
     class FakeSession:
         require_prewrite_review = True
 
@@ -595,7 +604,7 @@ def test_run_benchmark_turn_uses_harbor_runtime_without_eval_adapter(tmp_path: P
             self.limits = None
 
         def run_user_turn(self, message: str, *, attachments=None) -> FakeResponse:
-            assert message == "solve it"
+            assert message == expected_message
             assert attachments == []
             return FakeResponse("done")
 
@@ -612,17 +621,18 @@ def test_run_benchmark_turn_uses_harbor_runtime_without_eval_adapter(tmp_path: P
             project_root=tmp_path,
             data_root=tmp_path / ".fc-bench",
             session_id="harbor-task",
-            message="solve it",
+            message=message,
             max_tool_rounds=120,
             max_turn_seconds=3300,
             benchmark=True,
+            resume_session=resume_session,
         )
     )
 
     assert output == "done"
     assert str(app.current_session.session.permission_mode) == "bypass"
     assert app.current_session.session.require_prewrite_review is False
-    assert app.current_session.session.benchmark_task == "solve it"
+    assert app.current_session.session.benchmark_task == message
     assert app.chat_runner.limits.max_tool_rounds == 120
     assert app.chat_runner.limits.max_provider_calls == 160
     assert app.chat_runner.limits.max_turn_seconds == 3300
