@@ -813,7 +813,7 @@ def test_agent_loop_keeps_execute_tools_exclusive_even_in_bypass(tmp_path) -> No
         project_root=tmp_path,
         tools=[
             _slow_named_tool("Bash", delay=0.2, execution_intervals=execution_intervals),
-            _slow_named_tool("python_exec", delay=0.2, execution_intervals=execution_intervals),
+            _slow_named_tool("diagnostics", delay=0.2, execution_intervals=execution_intervals),
         ],
     )
     session.set_permission_mode(PermissionMode.BYPASS)
@@ -825,7 +825,7 @@ def test_agent_loop_keeps_execute_tools_exclusive_even_in_bypass(tmp_path) -> No
                 content="",
                 tool_calls=[
                     ToolCall(id="call_shell", name="Bash", arguments={"text": "first"}),
-                    ToolCall(id="call_python", name="python_exec", arguments={"text": "second"}),
+                    ToolCall(id="call_diagnostics", name="diagnostics", arguments={"text": "second"}),
                 ],
                 finish_reason="tool_calls",
             ),
@@ -842,16 +842,16 @@ def test_agent_loop_keeps_execute_tools_exclusive_even_in_bypass(tmp_path) -> No
     result = loop._run_user_turn_sync("bypass 并发")
 
     assert result.content == "完成"
-    assert execution_intervals["Bash"][0] < execution_intervals["python_exec"][1]
-    assert execution_intervals["Bash"][1] <= execution_intervals["python_exec"][0]
+    assert execution_intervals["Bash"][0] < execution_intervals["diagnostics"][1]
+    assert execution_intervals["Bash"][1] <= execution_intervals["diagnostics"][0]
     assert [event.kind for event in tool_events] == ["started", "finished", "started", "finished"]
     view = store.rebuild_session_view("sess_parallel_bypass")
     tool_messages = [message for message in view.messages if message.role == "tool"]
     assert [message.parts[0].metadata["tool_call_id"] for message in tool_messages] == [
         "call_shell",
-        "call_python",
+        "call_diagnostics",
     ]
-    assert [message.parts[0].content for message in tool_messages] == ["Bash:first", "python_exec:second"]
+    assert [message.parts[0].content for message in tool_messages] == ["Bash:first", "diagnostics:second"]
 
 
 def test_agent_loop_streaming_runs_readonly_tool_calls_in_parallel(tmp_path) -> None:

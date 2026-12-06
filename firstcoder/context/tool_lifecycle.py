@@ -87,10 +87,10 @@ def index_tool_result_lifecycles(
             if part.metadata.get("ok") is not True:
                 lifecycle = ToolResultLifecycle.FRESH
                 reason = "failed_or_unknown_result"
-            elif tool_name in {"view", "Read"}:
+            elif tool_name == "Read":
                 lifecycle = ToolResultLifecycle.FRESH
-                reason = "view_source_read"
-                target = _view_target(part.metadata.get("data"), call.arguments)
+                reason = "read_source_read"
+                target = _read_target(part.metadata.get("data"), call.arguments)
                 if target is not None:
                     targets = (target,)
             elif tool_name == "read_multi":
@@ -114,8 +114,8 @@ def index_tool_result_lifecycles(
             elif lifecycle is ToolResultLifecycle.DERIVED:
                 derived_parts.append(key)
 
-            if tool_name in {"Write", "Edit", "write", "edit", "delete", "apply_patch"} and part.metadata.get("ok") is True:
-                for path in _mutation_paths(tool_name, part.metadata.get("data")):
+            if tool_name in {"Write", "Edit"} and part.metadata.get("ok") is True:
+                for path in _mutation_paths(part.metadata.get("data")):
                     _stale_matching_reads(records, source_reads, path)
 
     _mark_derived_duplicates(records, derived_parts)
@@ -155,7 +155,7 @@ def _call_for_result(part: MessagePart, calls: dict[str, _ToolCall | None]) -> _
     return call
 
 
-def _view_target(data: object, arguments: dict[str, Any]) -> SourceReadTarget | None:
+def _read_target(data: object, arguments: dict[str, Any]) -> SourceReadTarget | None:
     if not isinstance(data, dict):
         return None
     path = _normalize_path(data.get("path"))
@@ -204,32 +204,11 @@ def _read_multi_targets(data: object) -> tuple[SourceReadTarget, ...]:
     return tuple(SourceReadTarget(path=path, start_line=None, end_line=None, is_full_file=True) for path in paths)
 
 
-def _mutation_paths(tool_name: str, data: object) -> tuple[str, ...]:
-    if not isinstance(data, dict) or data.get("dry_run") is True:
+def _mutation_paths(data: object) -> tuple[str, ...]:
+    if not isinstance(data, dict):
         return ()
-    if tool_name != "apply_patch":
-        path = _normalize_path(data.get("path"))
-        return (path,) if path is not None else ()
-
-    paths: list[str] = []
-    for key in ("changed_files", "deleted_files"):
-        values = data.get(key)
-        if not isinstance(values, list):
-            continue
-        for value in values:
-            path = _normalize_path(value)
-            if path is not None:
-                paths.append(path)
-    moved_files = data.get("moved_files")
-    if isinstance(moved_files, list):
-        for move in moved_files:
-            if not isinstance(move, dict):
-                continue
-            for key in ("source", "destination"):
-                path = _normalize_path(move.get(key))
-                if path is not None:
-                    paths.append(path)
-    return tuple(dict.fromkeys(paths))
+    path = _normalize_path(data.get("path"))
+    return (path,) if path is not None else ()
 
 
 def _stale_matching_reads(

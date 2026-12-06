@@ -82,24 +82,47 @@ def test_invalid_arguments_do_not_ask_permission_or_write_intent(tmp_path):
     assert "tool_execution_intent" not in [e.type for e in store.list_events("invalid")]
 
 
-def test_resume_translates_only_persisted_legacy_pending_call(tmp_path):
+@pytest.mark.parametrize(("name", "arguments"), [
+    ("write", {"path": "a.txt", "content": "retired"}),
+    ("python_exec", {"code": "print('retired')"}),
+    ("apply_patch", {"patch": "*** Begin Patch\n*** Add File: a.txt\n+retired\n*** End Patch"}),
+    ("delete", {"path": "a.txt"}),
+])
+def test_resume_does_not_restore_retired_tool_calls(tmp_path, name, arguments):
+    from firstcoder.agent.session import AgentSession
+    from firstcoder.context.store import JsonlSessionStore
+    from firstcoder.providers.types import ToolCall, ChatResponse
+    from firstcoder.tools.builtin import create_builtin_registry
+    store = JsonlSessionStore(tmp_path / "state")
+    tools = create_builtin_registry(tmp_path, include_mutation_tools=True, include_execution_tools=True).tools()
+    session = AgentSession.from_project(store=store, session_id="retired", project_root=tmp_path, tools=tools)
+    session.append_user_message("write")
+    call = ToolCall("retired_call", name, arguments)
+    session.append_assistant_response(ChatResponse(provider="fake", model="fake", content="", tool_calls=[call]))
+
+    assert session.restore_pending_permission_execution() is None
+    assert not session.execute_tool_call(call).ok
+    assert not (tmp_path / "a.txt").exists()
+
+
+def test_resume_restores_canonical_pending_call_without_translation(tmp_path):
     from firstcoder.agent.session import AgentSession
     from firstcoder.context.store import JsonlSessionStore
     from firstcoder.providers.types import ToolCall, ChatResponse
     from firstcoder.tools.write import create_write_tool
     store = JsonlSessionStore(tmp_path / "state")
-    session = AgentSession.from_project(store=store, session_id="legacy", project_root=tmp_path, tools=[create_write_tool(tmp_path)])
+    session = AgentSession.from_project(store=store, session_id="current", project_root=tmp_path, tools=[create_write_tool(tmp_path)])
     session.append_user_message("write")
     session.append_assistant_response(ChatResponse(provider="fake", model="fake", content="",
-        tool_calls=[ToolCall("old_write", "write", {"path": "a.txt", "content": "legacy"})]))
+        tool_calls=[ToolCall("write_1", "Write", {"path": "a.txt", "content": "current"})]))
     pending = session.restore_pending_permission_execution()
-    assert pending.tool_call.name == "write" and pending.dispatch_tool_call.name == "Write"
-    assert not session.execute_tool_call(pending.tool_call).ok
-    result = session.execute_tool_call_after_permission_confirmation(pending.dispatch_tool_call)
+    assert pending.tool_call.name == "Write"
+    assert not (tmp_path / "a.txt").exists()
+    result = session.execute_tool_call_after_permission_confirmation(pending.tool_call)
     session.append_tool_result(tool_call=pending.tool_call, result=result)
-    assert (tmp_path / "a.txt").read_text() == "legacy"
+    assert (tmp_path / "a.txt").read_text() == "current"
     message = session.rebuild_view().messages[-1]
-    assert message.parts[0].metadata["tool_name"] == "write"
+    assert message.parts[0].metadata["tool_name"] == "Write"
 
 
 def test_plan_dispatch_rejects_effect_even_after_activation():

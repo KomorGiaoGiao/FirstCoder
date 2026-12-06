@@ -37,7 +37,7 @@ def truncate_head_tail(value: str, max_chars: int) -> tuple[str, bool]:
 def safe_read_text(path: Path, *, encoding: str = "utf-8") -> str:
     """读取文本文件，遇到编码问题直接抛出 UnicodeDecodeError。
 
-    view、edit、read_multi、apply_patch 都有同样的 read_text + except UnicodeDecodeError 模式，
+    Read、Edit、read_multi 都有同样的 read_text + except UnicodeDecodeError 模式，
     统一到这里让调用方只需处理业务逻辑。
     """
 

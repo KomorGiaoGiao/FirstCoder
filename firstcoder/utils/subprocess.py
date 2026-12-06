@@ -1,6 +1,6 @@
 """子进程执行通用工具。
 
-shell、python_exec、diagnostics、grep 共用同一个 Popen 进程组边界，统一处理
+Bash、diagnostics、Grep 共用同一个 Popen 进程组边界，统一处理
 超时/取消、进程树回收、TimeoutExpired / OSError 和输出截断。
 """
 
@@ -54,7 +54,7 @@ def run_command(
 
     每个命令都在独立进程组中启动；超时或取消时终止整个进程组，并回收已经产生的输出。
     自动处理 TimeoutExpired 和 OSError，自动截断超长输出。
-    这是 shell / python_exec / diagnostics / grep 四个工具共同需要的执行模式。
+    这是 Bash / diagnostics / Grep 共用的执行模式。
     """
 
     return _run_command_with_process_group(

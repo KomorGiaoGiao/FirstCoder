@@ -33,18 +33,18 @@ def create_shell_tool(root: str | Path, *, access: SandboxAccess | None = None) 
         """在项目内执行 shell 命令；高风险，需显式启用。"""
 
         if timeout_seconds <= 0:
-            return make_error_result("shell", "timeout_seconds 必须大于 0")
+            return make_error_result("Bash", "timeout_seconds 必须大于 0")
         if max_output_chars <= 0:
-            return make_error_result("shell", "max_output_chars 必须大于 0")
+            return make_error_result("Bash", "max_output_chars 必须大于 0")
 
         try:
             workdir = sandbox.resolve_cwd(cwd)
             accepted_env, rejected_env = sandbox.prepare_env_overrides(env)
         except ValueError as exc:
-            return make_error_result("shell", str(exc))
+            return make_error_result("Bash", str(exc))
         if rejected_env:
             return make_error_result(
-                "shell",
+                "Bash",
                 "拒绝传入敏感环境变量：" + ", ".join(rejected_env),
                 rejected_env_keys=list(rejected_env),
             )
@@ -70,7 +70,7 @@ def create_shell_tool(root: str | Path, *, access: SandboxAccess | None = None) 
         }
 
         tool_result = command_tool_result(
-            "shell",
+            "Bash",
             result,
             data=data,
             nonzero_error=f"命令退出码为 {result.exit_code}",

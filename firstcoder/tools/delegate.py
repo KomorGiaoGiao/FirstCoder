@@ -23,7 +23,7 @@ def create_delegate_tool(
 ) -> Tool:
     """Create the parent-facing delegate tool.
 
-    Background execution itself is handled by ToolExecutor's generic Phase 1
+    Background execution itself is handled by ToolBatchExecutor's generic Phase 1
     `run_in_background` control field.  The delegate executor keeps foreground
     semantics and receives cleaned arguments.
     """
@@ -37,7 +37,7 @@ def create_delegate_tool(
         **kwargs: Any,
     ) -> ToolResult:
         # ``isolate_worktree`` is an internal control field injected by the parent
-        # ToolExecutor when it backgrounds a mutation-capable role; it is not part of
+        # ToolBatchExecutor when it backgrounds a mutation-capable role; it is not part of
         # the model-visible schema.
         if kwargs:
             return make_error_result("delegate", f"未知参数：{', '.join(sorted(kwargs))}")

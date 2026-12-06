@@ -2905,7 +2905,7 @@ def test_firstcoder_app_starts_new_stream_block_after_tool_event(monkeypatch) ->
 def test_permission_requested_tool_event_uses_permission_style() -> None:
     event = ToolExecutionEvent(
         kind="permission_requested",
-        tool_call=ToolCall(id="call_write", name="apply_patch", arguments={}),
+        tool_call=ToolCall(id="call_write", name="Edit", arguments={}),
     )
 
     assert tool_event_entry_kind(event) == TuiEntryKind.PERMISSION
@@ -2916,7 +2916,7 @@ def test_permission_requested_tool_event_uses_permission_style() -> None:
             TuiTranscriptEntry(
                 id=1,
                 kind=TuiEntryKind.PERMISSION,
-                body="apply_patch wants to edit firstcoder/app/tui.py",
+                body="Edit wants to edit firstcoder/app/tui.py",
                 label="permission requested",
                 status="permission_requested",
             )

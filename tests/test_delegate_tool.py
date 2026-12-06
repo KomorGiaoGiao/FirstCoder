@@ -314,7 +314,7 @@ def test_isolated_coder_writes_only_in_worktree(tmp_path) -> None:
 
 
 def test_isolated_coder_rejects_retired_delete_tool_without_touching_parent(tmp_path) -> None:
-    """DELETE_PATH is allowed only in the isolated worktree, never in the parent tree."""
+    """Retired tools are unavailable even inside an isolated coder worktree."""
 
     from firstcoder.permissions.manager import PermissionManager
     from firstcoder.permissions.policy import DefaultPermissionPolicy

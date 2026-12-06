@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from firstcoder.app.review_view import render_prewrite_review, review_command_from_text
 from firstcoder.providers.types import ToolCall
-from firstcoder.tools.review import build_prewrite_review
+from firstcoder.tools.review import PrewriteReview, ReviewSummary, build_prewrite_review
 
 
 def test_review_card_highlights_additions_and_removals(tmp_path) -> None:
@@ -33,19 +33,17 @@ def test_review_card_collapses_extra_files_and_reports_truncation(tmp_path) -> N
     second = tmp_path / "second.txt"
     first.write_text("old\n", encoding="utf-8")
     second.write_text("old\n", encoding="utf-8")
-    patch = """*** Begin Patch
-*** Update File: first.txt
-@@
--old
-+new
-*** Update File: second.txt
-@@
--old
-+new
-*** End Patch"""
-    review = build_prewrite_review(
-        tmp_path,
-        ToolCall(id="call_patch", name="apply_patch", arguments={"patch": patch}),
+    files = tuple(
+        build_prewrite_review(
+            tmp_path,
+            ToolCall(id=path, name="Edit", arguments={"path": path, "old": "old", "new": "new"}),
+        ).files[0]
+        for path in ("first.txt", "second.txt")
+    )
+    review = PrewriteReview(
+        tool_name="Edit",
+        files=files,
+        summary=ReviewSummary(modified_files=2, added_lines=2, removed_lines=2),
     )
 
     rendered = render_prewrite_review(

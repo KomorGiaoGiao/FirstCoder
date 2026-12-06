@@ -19,10 +19,7 @@ from firstcoder.tools.ls import create_ls_tool
 from firstcoder.tools.tree import create_tree_tool
 from firstcoder.tools.view import create_view_tool
 from firstcoder.tools.write import create_write_tool
-from firstcoder.tools.delete import create_delete_tool
-from firstcoder.tools.apply_patch import create_apply_patch_tool
 from firstcoder.tools.diagnostics import create_diagnostics_tool
-from firstcoder.tools.python_exec import create_python_exec_tool
 from firstcoder.tools.shell import create_shell_tool
 from firstcoder.tools.task_boundary import create_task_boundary_tool
 from firstcoder.tools.think import create_think_tool
@@ -85,12 +82,9 @@ def test_each_tool_has_its_own_module():
     assert create_git_diff_tool.__module__ == "firstcoder.tools.git_diff"
     assert create_write_tool.__module__ == "firstcoder.tools.write"
     assert create_edit_tool.__module__ == "firstcoder.tools.edit"
-    assert create_delete_tool.__module__ == "firstcoder.tools.delete"
     assert create_fetch_tool.__module__ == "firstcoder.tools.fetch"
     assert create_web_search_tool.__module__ == "firstcoder.tools.web_search"
-    assert create_apply_patch_tool.__module__ == "firstcoder.tools.apply_patch"
     assert create_diagnostics_tool.__module__ == "firstcoder.tools.diagnostics"
-    assert create_python_exec_tool.__module__ == "firstcoder.tools.python_exec"
     assert create_shell_tool.__module__ == "firstcoder.tools.shell"
     assert create_task_boundary_tool.__module__ == "firstcoder.tools.task_boundary"
     assert create_think_tool.__module__ == "firstcoder.tools.think"

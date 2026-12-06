@@ -61,7 +61,6 @@ class PendingPermissionExecution:
     prewrite_review: PrewriteReview | None = None
     review_only: bool = False
     skipped_tool_calls: list[ToolCall] = field(default_factory=list)
-    dispatch_tool_call: ToolCall | None = None
 
 
 @dataclass(slots=True)
@@ -259,24 +258,21 @@ class AgentSession:
             return None
 
         tool_call, skipped_tool_calls, persisted_review_only = pending[0]
-        from firstcoder.tools.legacy import translate_pending_call
-        dispatch_call = translate_pending_call(tool_call)
-        preflight = self.preflight_tool_call_permission(dispatch_call)
+        preflight = self.preflight_tool_call_permission(tool_call)
         if preflight is None:
             return None
 
         restored = PendingPermissionExecution(
             request_id=preflight.request.id,
             tool_call=tool_call,
-            dispatch_tool_call=dispatch_call,
             permission_request=preflight.request,
             prewrite_review=(
                 build_prewrite_review(
                     self.permission_manager.policy.project_root,
-                    dispatch_call,
+                    tool_call,
                     access=self.sandbox_access,
                 )
-                if self.permission_manager is not None and supports_prewrite_review(dispatch_call.name)
+                if self.permission_manager is not None and supports_prewrite_review(tool_call.name)
                 else None
             ),
             review_only=(persisted_review_only if persisted_review_only is not None else preflight.decision.kind == PermissionDecisionKind.ALLOW),

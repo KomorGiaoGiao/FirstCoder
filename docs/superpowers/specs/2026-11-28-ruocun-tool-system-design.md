@@ -1,6 +1,6 @@
 # RuoCun-Style Tool System Migration
 
-Status: Approved; OS sandbox removed at the user's request on 2026-11-28.
+Status: Approved; OS sandbox removed at the user's request on 2026-11-28. Legacy tool compatibility removed at the user's request on 2026-12-06.
 
 ## Problem
 
@@ -20,7 +20,7 @@ The core model-facing tool names will match RuoCun: `Read`, `Write`, `Edit`, `Gl
 
 Shell and long-running processes execute approved commands directly on the host. The user superseded the initial sandbox decision on 2026-11-28: remove Seatbelt, Bubblewrap, MXC, frozen command plans and their preparation hooks. Existing permission confirmation, prewrite review, cwd/path validation, sensitive-environment filtering, timeout and cancellation remain. The model instructions identify the platform and Shell dialect and direct ordinary file edits through dedicated tools.
 
-FirstCoder's existing task-plan tools, background/delegate tools, MCP tools, process manager, permissions UI, provider adapters, session format, and TUI will be retained as handlers or adapters behind the new registry. The old `Tool.executor` contract, permission-aware registry wrapper, and duplicate tool-dispatch entry points will be removed after cutover. Existing persisted transcripts will remain readable; a narrow resume adapter will handle legacy pending tool calls without exposing old names to new provider requests. Existing uncommitted work in the checkout must be preserved; migration edits to already-modified files require reviewing their current diffs first.
+FirstCoder's existing task-plan tools, background/delegate tools, MCP tools, process manager, permissions UI, provider adapters, session format, and TUI will be retained as handlers or adapters behind the new registry. The old `Tool.executor` contract, permission-aware registry wrapper, and duplicate tool-dispatch entry points will be removed after cutover. Session recovery is a strict version boundary: only the current `v3` event schema can resume or fork. Older session files are retained without migration or replay. Pending calls use their canonical tool name directly; there is no legacy tool-name adapter. Retired `python_exec`, `apply_patch`, and `delete` implementations, public factories, preview branches and runtime allowlists are removed. Existing uncommitted work in the checkout must be preserved; migration edits to already-modified files require reviewing their current diffs first.
 
 Because substantial RuoCun implementation code will be ported, the migration will retain the RuoCun MIT copyright and license notice in a third-party license/notice file.
 

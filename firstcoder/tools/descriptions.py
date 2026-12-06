@@ -24,8 +24,6 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "ask_user": ("Ask the user for required information and pause the turn. Use only when the " "answer cannot be safely discovered from the workspace or commands."),
     "Write": ("Write a UTF-8 text file in the workspace. Use for new files or full-file " "replacement; prefer Edit for targeted changes."),
     "Edit": ("Replace a specific UTF-8 text snippet in one workspace file. Use for precise " "single-file edits after reading the target file."),
-    "delete": ("Delete a workspace file or directory. Use only when deletion is explicitly " "required; directories require recursive=true."),
-    "apply_patch": ("Apply a structured patch to add, update, delete, or move text files. Prefer " "this for multi-file edits or changes where patch review matters."),
     "Bash": (
         "Run a shell command in the workspace for validation, project scripts, and "
         "data/toolchain inspection. Prefer dedicated tools for ordinary reading, "
@@ -34,7 +32,6 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "with sqlite3 or Python sqlite3, process XLSX files with Python/openpyxl, "
         "and apply ordered patch stacks with git apply before verifying outputs."
     ),
-    "python_exec": ("Run short Python code in the workspace. Use for focused data inspection or " "small scripts; prefer project tests and dedicated tools when available."),
     "process_start": (
         "Start a long-lived service in an independent process group with persisted logs and optional "
         "readiness text. Prefer this over shell background syntax for servers, daemons, emulators, and watchers."

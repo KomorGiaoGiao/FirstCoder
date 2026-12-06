@@ -111,9 +111,9 @@ class Tool:
         effect_names = {"task_create", "task_update", "task_revise", "task_boundary", "load_skill",
                         "process_stop", "background_cancel", "think", "ask_user"}
         if capability is None:
-            if definition.name in {"write", "edit", "delete", "apply_patch", "Write", "Edit"}:
+            if definition.name in {"Write", "Edit"}:
                 capability = "write"
-            elif definition.name in {"shell", "python_exec", "Bash", "diagnostics", "process_start", "delegate"} or definition.name.startswith("mcp__"):
+            elif definition.name in {"Bash", "diagnostics", "process_start", "delegate"} or definition.name.startswith("mcp__"):
                 capability = "exec"
             elif definition.name in {"fetch", "web_search"}:
                 capability = "network"

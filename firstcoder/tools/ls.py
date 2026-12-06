@@ -22,9 +22,9 @@ def create_ls_tool(root: str | Path, *, access: SandboxAccess | None = None) -> 
         try:
             target = sandbox.resolve_validated(path, expect="dir")
         except ValueError as exc:
-            return make_error_result("ls", str(exc))
+            return make_error_result("ListDir", str(exc))
         if max_entries <= 0:
-            return make_error_result("ls", "max_entries 必须大于 0")
+            return make_error_result("ListDir", "max_entries 必须大于 0")
 
         pattern = "**/*" if recursive else "*"
         entries = []
@@ -37,6 +37,6 @@ def create_ls_tool(root: str | Path, *, access: SandboxAccess | None = None) -> 
 
         lines = [f"{entry['type']}\t{entry['path']}" for entry in entries]
         content = "\n".join(lines) if lines else "目录为空。"
-        return make_text_result("ls", content, entries=entries, truncated=len(entries) >= max_entries)
+        return make_text_result("ListDir", content, entries=entries, truncated=len(entries) >= max_entries)
 
     return with_read_permission(tool_from_function(ls, name="ListDir"), reason="列出目录需要权限检查。")

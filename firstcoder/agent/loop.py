@@ -510,7 +510,7 @@ class AgentLoop:
 
     def _execute_resumed_permission_tool_call(self, pending: PendingPermissionExecution) -> ToolResult:
         # 用户同意后使用 session 保存的原始 tool_call，不能相信 UI 回传的参数。
-        return self.tool_executor.execute_after_permission_with_cancellation_context(pending.dispatch_tool_call or pending.tool_call)
+        return self.tool_executor.execute_after_permission_with_cancellation_context(pending.tool_call)
 
     def _emit_finished_permission_resume(
         self,
@@ -540,7 +540,7 @@ class AgentLoop:
             return self.session.permission_manager.resolve_confirmation(pending.permission_request, answer)
         normalized = answer.strip().lower()
         if normalized in {"allow_once", "allow", "once", "2"}:
-            current = self.session.preflight_tool_call_permission(pending.dispatch_tool_call or pending.tool_call)
+            current = self.session.preflight_tool_call_permission(pending.tool_call)
             if current is not None and current.decision.kind == PermissionDecisionKind.DENY:
                 return current.decision
             return PermissionDecision(kind=PermissionDecisionKind.ALLOW, reason="用户批准应用已预览的修改。")

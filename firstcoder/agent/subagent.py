@@ -50,8 +50,8 @@ READ_ONLY_TOOL_NAMES = frozenset(
     }
 )
 REVIEWER_TOOL_NAMES = frozenset({"Read", "Grep", "git_status", "git_diff", "git_log", "read_multi", "think", "retrieve_archive"})
-TESTER_TOOL_NAMES = READ_ONLY_TOOL_NAMES | frozenset({"Bash", "python_exec"})
-CODER_TOOL_NAMES = TESTER_TOOL_NAMES | frozenset({"Write", "Edit", "delete", "apply_patch"})
+TESTER_TOOL_NAMES = READ_ONLY_TOOL_NAMES | frozenset({"Bash"})
+CODER_TOOL_NAMES = TESTER_TOOL_NAMES | frozenset({"Write", "Edit"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,7 +228,7 @@ class SubagentRunner:
         Mutation-capable roles isolate when running in the background so a
         background job can never touch the parent working tree.  Callers can also
         force isolation explicitly via ``request.isolate_worktree`` (used by the
-        parent ToolExecutor when it backgrounds a coder delegate).
+        parent ToolBatchExecutor when it backgrounds a coder delegate).
         """
 
         if request.isolate_worktree:

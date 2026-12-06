@@ -92,8 +92,8 @@ def test_writer_stamps_current_schema_version_on_session_created(tmp_path) -> No
     writer.append_session_created(context_event_schema_version="v1")
 
     event = store.list_events("sess_test")[0]
-    assert CONTEXT_EVENT_SCHEMA_VERSION == "v2"
-    assert event.payload["context_event_schema_version"] == "v2"
+    assert CONTEXT_EVENT_SCHEMA_VERSION == "v3"
+    assert event.payload["context_event_schema_version"] == "v3"
 
 
 def test_writer_appends_session_metadata_update_event(tmp_path) -> None:

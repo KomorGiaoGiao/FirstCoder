@@ -266,7 +266,7 @@ def test_manager_cancel_before_start_marks_cancelled() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ToolExecutor dispatch via AgentLoop
+# ToolBatchExecutor dispatch via AgentLoop
 # ---------------------------------------------------------------------------
 
 

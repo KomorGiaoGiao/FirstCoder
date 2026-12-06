@@ -159,58 +159,13 @@ def test_unknown_shell_output_does_not_make_source_read_stale():
     assert _lifecycle(messages, "Bash") is ToolResultLifecycle.DERIVED
 
 
-def test_write_and_delete_mark_prior_reads_stale():
-    messages = (
-        _view("written", offset=0, limit=20, truncated=True)
-        + [
-            _call("Write", "Write", {"path": "a.py"}),
-            _result("Write", "Write", data={"path": "a.py"}),
-        ]
-        + _view("deleted", offset=40, limit=20, truncated=True)
-        + [
-            _call("delete", "delete", {"path": "a.py"}),
-            _result("delete", "delete", data={"path": "a.py"}),
-        ]
-    )
-
-    assert _lifecycle(messages, "written") is ToolResultLifecycle.STALE
-    assert _lifecycle(messages, "deleted") is ToolResultLifecycle.STALE
-
-
-def test_apply_patch_changed_and_move_paths_mark_reads_stale():
-    messages = (
-        _view("changed", offset=0, limit=20, truncated=True)
-        + _view("moved", offset=40, limit=20, truncated=True)
-        + [
-            _call("patch", "apply_patch", {"patch": "..."}),
-            _result(
-                "patch",
-                "apply_patch",
-                data={
-                    "changed_files": ["a.py"],
-                    "deleted_files": [],
-                    "created_files": [],
-                    "moved_files": [{"source": "a.py", "destination": "b.py"}],
-                },
-            ),
-        ]
-    )
-
-    assert _lifecycle(messages, "changed") is ToolResultLifecycle.STALE
-    assert _lifecycle(messages, "moved") is ToolResultLifecycle.STALE
-
-
-def test_apply_patch_created_files_alone_do_not_mark_prior_read_stale():
+def test_write_marks_prior_read_stale():
     messages = _view("read", offset=0, limit=20, truncated=True) + [
-        _call("patch", "apply_patch", {"patch": "..."}),
-        _result(
-            "patch",
-            "apply_patch",
-            data={"changed_files": [], "deleted_files": [], "created_files": ["a.py"], "moved_files": []},
-        ),
+        _call("Write", "Write", {"path": "a.py"}),
+        _result("Write", "Write", data={"path": "a.py"}),
     ]
 
-    assert _lifecycle(messages, "read") is ToolResultLifecycle.FRESH
+    assert _lifecycle(messages, "read") is ToolResultLifecycle.STALE
 
 
 def test_duplicate_derived_output_marks_only_oldest_copy():

@@ -9,7 +9,6 @@ BENCHMARK_BACKGROUND_TOOL_NAMES = frozenset(
     {
         "diagnostics",
         "Bash",
-        "python_exec",
         "fetch",
         "delegate",
     }

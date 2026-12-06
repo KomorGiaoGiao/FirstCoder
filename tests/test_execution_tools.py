@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 import sys
 
@@ -9,19 +10,15 @@ from firstcoder.agent.processes import ProcessManager
 from firstcoder.agent.session import create_project_permission_manager
 from firstcoder.permissions.types import PermissionMode
 from firstcoder.tools.diagnostics import create_diagnostics_tool
-from firstcoder.tools.python_exec import create_python_exec_tool
 from firstcoder.tools.shell import create_shell_tool
 from firstcoder.tools import create_builtin_registry
 from tests.tool_helpers import permissioned_registry
 from firstcoder.utils.subprocess import CommandResult
 
 
-def _registry_with_legacy_tools(root, **options):
-    """Exercise retained legacy handler behavior, outside the product tool surface."""
-    registry = create_builtin_registry(root, **options)
-    for tool in [create_python_exec_tool(root)]:
-        registry.register(tool)
-    return registry
+def _python_command(code: str) -> str:
+    argv = [sys.executable, "-c", code]
+    return subprocess.list2cmdline(argv) if sys.platform == "win32" else shlex.join(argv)
 
 
 def test_shell_executes_command_inside_root(tmp_path):
@@ -135,55 +132,25 @@ def test_shell_truncates_large_stdout(tmp_path):
     assert result.data["stdout_truncated"] is True
 
 
-def test_python_exec_executes_code_inside_root(tmp_path):
-    registry = _registry_with_legacy_tools(tmp_path, include_execution_tools=True)
+def test_shell_runs_python_inside_root(tmp_path):
+    registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
-    result = registry.execute("python_exec", {"code": "print(42)"})
+    result = registry.execute("Bash", {"command": _python_command("import os; print(42); print(os.getcwd())")})
 
     assert result.ok is True
-    assert result.content == "42"
+    assert result.data["stdout"].splitlines() == ["42", str(tmp_path.resolve())]
     assert result.data["exit_code"] == 0
 
 
-def test_python_exec_nonzero_exit_returns_stderr_to_model(tmp_path, monkeypatch):
-    def fake_run(*args, **kwargs):
-        return CommandResult(
-            exit_code=1,
-            stdout="",
-            stderr="Traceback: boom\n",
-            stdout_truncated=False,
-            stderr_truncated=False,
-            ok=False,
-        )
-
-    monkeypatch.setattr("firstcoder.utils.execution_sandbox.run_command", fake_run)
-    registry = _registry_with_legacy_tools(tmp_path, include_execution_tools=True)
-
-    result = registry.execute("python_exec", {"code": "raise RuntimeError('boom')"})
-
-    assert result.ok is False
-    assert result.error == "Python 退出码为 1"
-    assert "Traceback: boom" in result.content
-
-
-def test_python_exec_rejects_cwd_outside_root(tmp_path):
-    registry = _registry_with_legacy_tools(tmp_path, include_execution_tools=True)
-
-    result = registry.execute("python_exec", {"code": "print(1)", "cwd": ".."})
-
-    assert result.ok is False
-    assert "超出项目目录" in result.error
-
-
-def test_python_exec_filters_sensitive_environment(monkeypatch, tmp_path):
+def test_shell_filters_sensitive_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENAI_API_KEY", "secret")
     monkeypatch.setenv("FIRSTCODER_VISIBLE_TEST_FLAG", "visible")
-    registry = _registry_with_legacy_tools(tmp_path, include_execution_tools=True)
+    registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
     result = registry.execute(
-        "python_exec",
+        "Bash",
         {
-            "code": ("import os; " "print(os.environ.get('OPENAI_API_KEY', '<missing>')); " "print(os.environ.get('FIRSTCODER_VISIBLE_TEST_FLAG', '<missing>'))"),
+            "command": _python_command("import os; print(os.environ.get('OPENAI_API_KEY', '<missing>')); print(os.environ.get('FIRSTCODER_VISIBLE_TEST_FLAG', '<missing>'))"),
         },
     )
 
@@ -192,7 +159,7 @@ def test_python_exec_filters_sensitive_environment(monkeypatch, tmp_path):
 
 
 def test_execution_tools_accept_explicit_non_sensitive_environment(tmp_path):
-    registry = _registry_with_legacy_tools(tmp_path, include_execution_tools=True)
+    registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
     shell_command = subprocess.list2cmdline(
         [
@@ -208,28 +175,18 @@ def test_execution_tools_accept_explicit_non_sensitive_environment(tmp_path):
             "env": {"FIRSTCODER_TEST_FLAG": "shell-visible"},
         },
     )
-    python_result = registry.execute(
-        "python_exec",
-        {
-            "code": "import os; print(os.environ['FIRSTCODER_TEST_FLAG'])",
-            "env": {"FIRSTCODER_TEST_FLAG": "python-visible"},
-        },
-    )
 
     assert shell_result.ok is True
     assert shell_result.data["stdout"].strip() == "shell-visible"
     assert shell_result.data["env_keys"] == ["FIRSTCODER_TEST_FLAG"]
-    assert python_result.ok is True
-    assert python_result.data["stdout"].strip() == "python-visible"
-    assert python_result.data["env_keys"] == ["FIRSTCODER_TEST_FLAG"]
 
 
 def test_execution_tools_reject_explicit_sensitive_environment(tmp_path):
-    registry = _registry_with_legacy_tools(tmp_path, include_execution_tools=True)
+    registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
     for tool_name, arguments in (
         ("Bash", {"command": "echo no", "env": {"OPENAI_API_KEY": "secret"}}),
-        ("python_exec", {"code": "print('no')", "env": {"ACCESS_TOKEN": "secret"}}),
+        ("Bash", {"command": "echo no", "env": {"ACCESS_TOKEN": "secret"}}),
         ("diagnostics", {"env": {"DATABASE_PASSWORD": "secret"}}),
     ):
         result = registry.execute(tool_name, arguments)
@@ -392,17 +349,16 @@ def test_diagnostics_requires_permission_confirmation(tmp_path):
     assert calls == []
 
 
-def test_python_exec_requires_permission_even_in_aggressive_mode(tmp_path):
-    calls = []
-    registry = _registry_with_legacy_tools(tmp_path, include_execution_tools=True)
+def test_shell_requires_permission_even_in_aggressive_mode(tmp_path):
+    registry = create_builtin_registry(tmp_path, include_execution_tools=True)
     permissioned = permissioned_registry(
         registry,
         create_project_permission_manager(tmp_path, mode=PermissionMode.AGGRESSIVE),
     )
 
-    result = permissioned.execute("python_exec", {"code": "__import__('os').system('id')"})
+    result = permissioned.execute("Bash", {"command": "echo changed > should_not_run"})
 
     assert result.ok is True
     assert result.data["requires_user_input"] is True
     assert result.data["permission_request"]["action"] == "execute_shell"
-    assert calls == []
+    assert not (tmp_path / "should_not_run").exists()

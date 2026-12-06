@@ -1,5 +1,8 @@
 from dataclasses import dataclass, field
 import asyncio
+import shlex
+import subprocess
+import sys
 import time
 
 import pytest
@@ -15,7 +18,7 @@ from firstcoder.permissions.types import PermissionMode
 from firstcoder.providers.base import ChatProvider
 from firstcoder.providers.types import ChatRequest, ChatResponse, ChatStreamEvent, ProviderDiagnostics, ToolCall
 from firstcoder.tools.ask_user import create_ask_user_tool
-from firstcoder.tools.python_exec import create_python_exec_tool
+from firstcoder.tools.shell import create_shell_tool
 from firstcoder.tools.write import create_write_tool
 from firstcoder.tools.types import make_text_result, Tool
 
@@ -152,14 +155,16 @@ def test_agent_chat_runner_uses_current_session_and_can_follow_resume(tmp_path) 
     ]
 
 
-def test_agent_chat_runner_cancel_current_turn_interrupts_running_python_exec(tmp_path) -> None:
+def test_agent_chat_runner_cancel_current_turn_interrupts_running_shell(tmp_path) -> None:
     store = JsonlSessionStore(tmp_path / ".firstcoder")
-    python_tool = create_python_exec_tool(tmp_path)
+    shell_tool = create_shell_tool(tmp_path)
+    argv = [sys.executable, "-c", "import time; time.sleep(5)"]
+    command = subprocess.list2cmdline(argv) if sys.platform == "win32" else shlex.join(argv)
     session = AgentSession.from_project(
         store=store,
         session_id="sess_cancel_shell",
         project_root=tmp_path,
-        tools=[python_tool],
+        tools=[shell_tool],
     )
     session.set_permission_mode(PermissionMode.BYPASS)
     state = CurrentSessionState(session)
@@ -171,9 +176,9 @@ def test_agent_chat_runner_cancel_current_turn_interrupts_running_python_exec(tm
                 content="",
                 tool_calls=[
                     ToolCall(
-                        id="call_python",
-                        name="python_exec",
-                        arguments={"code": "import time; time.sleep(5)", "timeout_seconds": 10},
+                        id="call_shell",
+                        name="Bash",
+                        arguments={"command": command, "timeout_seconds": 10},
                     )
                 ],
                 finish_reason="tool_calls",
@@ -181,7 +186,7 @@ def test_agent_chat_runner_cancel_current_turn_interrupts_running_python_exec(tm
             ChatResponse(provider="fake", model="fake-model", content="should not continue"),
         ]
     )
-    runner = AgentChatRunner(current_session=state, provider=provider, tools=[python_tool])
+    runner = AgentChatRunner(current_session=state, provider=provider, tools=[shell_tool])
 
     async def run_and_cancel():
         task = asyncio.create_task(runner.arun_user_turn("run slow shell"))
