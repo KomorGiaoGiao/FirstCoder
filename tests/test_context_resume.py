@@ -208,7 +208,7 @@ def test_resume_does_not_expand_archived_tool_result() -> None:
                         message_id="msg_assistant",
                         kind="tool_call",
                         content="",
-                        metadata={"tool_name": "shell", "tool_call_id": "call_1", "arguments": {}},
+                        metadata={"tool_name": "Bash", "tool_call_id": "call_1", "arguments": {}},
                     )
                 ],
             ),
@@ -223,7 +223,7 @@ def test_resume_does_not_expand_archived_tool_result() -> None:
                         kind="tool_result",
                         content="[Tool result archived]\narchive_id=ar_1\nsummary=已归档",
                         metadata={
-                            "tool_name": "shell",
+                            "tool_name": "Bash",
                             "tool_call_id": "call_1",
                             "compaction_state": "archived",
                             "archive_id": "ar_1",
@@ -258,7 +258,7 @@ def test_checkpoint_tail_cannot_start_with_orphan_tool_result() -> None:
                         message_id="msg_tool",
                         kind="tool_result",
                         content="工具结果",
-                        metadata={"tool_name": "shell", "tool_call_id": "call_1"},
+                        metadata={"tool_name": "Bash", "tool_call_id": "call_1"},
                     )
                 ],
             )
@@ -297,7 +297,7 @@ def test_checkpoint_tail_cannot_cut_off_tool_result_after_assistant_call() -> No
                         message_id="msg_assistant",
                         kind="tool_call",
                         content="",
-                        metadata={"tool_name": "shell", "tool_call_id": "call_1", "arguments": {}},
+                        metadata={"tool_name": "Bash", "tool_call_id": "call_1", "arguments": {}},
                     )
                 ],
             ),

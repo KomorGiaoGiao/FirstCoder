@@ -329,6 +329,8 @@ class OpenAICompatibleProvider(ChatProvider):
             "role": message.role,
             "content": content,
         }
+        if message.role == "assistant" and message.reasoning_content:
+            data["reasoning_content"] = message.reasoning_content
         if message.tool_calls:
             data["tool_calls"] = [
                 {
@@ -392,7 +394,33 @@ def _parse_usage(usage: Any):
     input_tokens = _read_field(usage, "prompt_tokens")
     output_tokens = _read_field(usage, "completion_tokens")
     total_tokens = _read_field(usage, "total_tokens")
-    return token_usage(input_tokens, output_tokens, total_tokens)
+    details = _read_field(usage, "prompt_tokens_details") or {}
+    cache_hit_tokens = _first_int(
+        _read_field(usage, "prompt_cache_hit_tokens"),
+        _read_field(details, "cached_tokens"),
+    )
+    cache_miss_tokens = _first_int(_read_field(usage, "prompt_cache_miss_tokens"))
+    if cache_miss_tokens is None and cache_hit_tokens is not None and input_tokens is not None:
+        cache_miss_tokens = max(0, int(input_tokens) - cache_hit_tokens)
+    cache_write_tokens = _first_int(
+        _read_field(usage, "cache_creation_input_tokens"),
+        _read_field(usage, "prompt_cache_creation_tokens"),
+    )
+    return token_usage(
+        input_tokens,
+        output_tokens,
+        total_tokens,
+        cache_hit_tokens,
+        cache_miss_tokens,
+        cache_write_tokens,
+    )
+
+
+def _first_int(*values: Any) -> int | None:
+    for value in values:
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
 
 
 def _to_openai_tool_choice(tool_choice: ToolChoice | None) -> str | dict[str, Any] | None:

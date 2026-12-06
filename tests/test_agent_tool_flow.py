@@ -15,8 +15,8 @@ from firstcoder.context.models import AgentMessage, MessagePart, SessionView
 from firstcoder.context.store import JsonlSessionStore
 from firstcoder.context.writer import SessionEventWriter, tool_call_to_part as writer_tool_call_to_part
 from firstcoder.providers.types import ChatResponse, ToolCall
-from firstcoder.tools.apply_patch import create_apply_patch_tool
-from firstcoder.tools.python_exec import create_python_exec_tool
+from firstcoder.tools.edit import create_edit_tool
+from firstcoder.tools.shell import create_shell_tool
 from firstcoder.tools.session_registry import create_session_tool_registry
 from firstcoder.tools.write import create_write_tool
 from firstcoder.tools.types import ToolResult
@@ -57,8 +57,8 @@ def test_assistant_tool_calls_are_persisted_as_tool_call_parts(tmp_path) -> None
 def test_tool_results_are_persisted_with_matching_tool_call_id(tmp_path) -> None:
     store = JsonlSessionStore(tmp_path)
     writer = SessionEventWriter(store=store, session_id="sess_test")
-    tool_call = ToolCall(id="call_1", name="grep", arguments={"pattern": "TODO"})
-    result = ToolResult(name="grep", ok=True, content="found", data={"count": 1})
+    tool_call = ToolCall(id="call_1", name="Grep", arguments={"pattern": "TODO"})
+    result = ToolResult(name="Grep", ok=True, content="found", data={"count": 1})
 
     writer.append_tool_result_part(
         tool_result_to_part(message_id="msg_tool", tool_call=tool_call, result=result),
@@ -69,7 +69,7 @@ def test_tool_results_are_persisted_with_matching_tool_call_id(tmp_path) -> None
     assert part.kind == "tool_result"
     assert part.content == "found"
     assert part.metadata["tool_call_id"] == "call_1"
-    assert part.metadata["tool_name"] == "grep"
+    assert part.metadata["tool_name"] == "Grep"
     assert part.metadata["ok"] is True
     assert part.metadata["data"] == {"count": 1}
 
@@ -94,7 +94,7 @@ def test_unknown_tool_result_is_persisted_as_structured_error(tmp_path) -> None:
 def test_late_tool_result_after_interruption_is_settled_once(tmp_path) -> None:
     store = JsonlSessionStore(tmp_path)
     session = AgentSession.create(store=store, session_id="sess_idempotent_settlement")
-    tool_call = ToolCall(id="call_race", name="grep", arguments={"pattern": "TODO"})
+    tool_call = ToolCall(id="call_race", name="Grep", arguments={"pattern": "TODO"})
     session.append_assistant_response(
         ChatResponse(
             provider="fake",
@@ -108,7 +108,7 @@ def test_late_tool_result_after_interruption_is_settled_once(tmp_path) -> None:
     session.append_interrupted_tool_results()
     session.append_tool_result(
         tool_call=tool_call,
-        result=ToolResult(name="grep", ok=True, content="late success"),
+        result=ToolResult(name="Grep", ok=True, content="late success"),
     )
 
     tool_messages = [message for message in session.rebuild_view().messages if message.role == "tool"]
@@ -127,7 +127,7 @@ def test_project_session_permissioned_write_pauses_without_writing(tmp_path) -> 
     )
     tool_call = ToolCall(
         id="call_write",
-        name="write",
+        name="Write",
         arguments={"path": "README.md", "content": "hello"},
     )
 
@@ -141,71 +141,44 @@ def test_project_session_permissioned_write_pauses_without_writing(tmp_path) -> 
     assert not (tmp_path / "README.md").exists()
 
 
-def test_project_session_permissioned_apply_patch_pauses_without_writing(tmp_path) -> None:
-    store = JsonlSessionStore(tmp_path / ".firstcoder")
+def test_project_session_permissioned_edit_pauses_without_writing(tmp_path) -> None:
+    target = tmp_path / "app.py"
+    target.write_text("old\n", encoding="utf-8")
     session = AgentSession.from_project(
-        store=store,
-        session_id="sess_patch_permissions",
+        store=JsonlSessionStore(tmp_path / ".firstcoder"),
+        session_id="sess_edit_permissions",
         project_root=tmp_path,
-        tools=[create_apply_patch_tool(tmp_path)],
-    )
-    patch = "\n".join(
-        [
-            "*** Begin Patch",
-            "*** Add File: created.txt",
-            "+hello",
-            "*** End Patch",
-        ]
+        tools=[create_edit_tool(tmp_path)],
     )
 
     result = session.execute_tool_call(
-        ToolCall(
-            id="call_patch",
-            name="apply_patch",
-            arguments={"patch": patch},
-        )
+        ToolCall(id="call_edit", name="Edit", arguments={"path": "app.py", "old": "old", "new": "new"})
     )
 
     assert result.ok is True
     assert result.data["request_type"] == "permission_confirmation"
     assert result.data["permission_request"]["action"] == "write_path"
-    assert result.data["permission_request"]["target"] == "created.txt"
-    assert [option["id"] for option in result.data["options"]] == ["deny", "allow_once"]
-    assert not (tmp_path / "created.txt").exists()
+    assert result.data["permission_request"]["target"] == "app.py"
+    assert target.read_text(encoding="utf-8") == "old\n"
 
 
-def test_project_session_permissioned_python_exec_pauses_without_executing(tmp_path, monkeypatch) -> None:
-    from firstcoder.tools import python_exec as python_exec_module
-
-    called = False
-
-    def fake_run(command, **kwargs):
-        nonlocal called
-        called = True
-        return python_exec_module.subprocess.CompletedProcess(command, 0, "42\n", "")
-
-    monkeypatch.setattr(python_exec_module.subprocess, "run", fake_run)
-    store = JsonlSessionStore(tmp_path / ".firstcoder")
+def test_project_session_permissioned_shell_pauses_without_executing(tmp_path) -> None:
     session = AgentSession.from_project(
-        store=store,
-        session_id="sess_python_permissions",
+        store=JsonlSessionStore(tmp_path / ".firstcoder"),
+        session_id="sess_shell_permissions",
         project_root=tmp_path,
-        tools=[create_python_exec_tool(tmp_path)],
+        tools=[create_shell_tool(tmp_path)],
     )
 
     result = session.execute_tool_call(
-        ToolCall(
-            id="call_python",
-            name="python_exec",
-            arguments={"code": "print(42)"},
-        )
+        ToolCall(id="call_shell", name="Bash", arguments={"command": "echo changed > should_not_run"})
     )
 
     assert result.ok is True
     assert result.data["request_type"] == "permission_confirmation"
     assert result.data["permission_request"]["action"] == "execute_shell"
-    assert [option["id"] for option in result.data["options"]] == ["deny", "allow_once"]
-    assert called is False
+    assert [option["id"] for option in result.data["options"]] == ["deny", "allow_once", "allow_always_same_scope"]
+    assert not (tmp_path / "should_not_run").exists()
 
 
 def test_session_registry_adds_task_boundary_tool() -> None:
@@ -237,7 +210,7 @@ def test_context_builder_rejects_orphan_tool_result() -> None:
                         message_id="msg_tool",
                         kind="tool_result",
                         content="result",
-                        metadata={"tool_call_id": "call_orphan", "tool_name": "grep"},
+                        metadata={"tool_call_id": "call_orphan", "tool_name": "Grep"},
                     )
                 ],
             ),
@@ -264,7 +237,7 @@ def test_context_builder_rejects_assistant_tool_call_without_tool_result() -> No
                         message_id="msg_assistant",
                         kind="tool_call",
                         content="",
-                        metadata={"tool_call_id": "call_1", "tool_name": "grep", "arguments": {}},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Grep", "arguments": {}},
                     )
                 ],
             ),
@@ -297,7 +270,7 @@ def test_context_builder_rejects_history_ending_with_pending_tool_call() -> None
                         message_id="msg_assistant",
                         kind="tool_call",
                         content="",
-                        metadata={"tool_call_id": "call_1", "tool_name": "grep", "arguments": {}},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Grep", "arguments": {}},
                     )
                 ],
             )
@@ -324,7 +297,7 @@ def test_context_builder_accepts_parallel_tool_calls_split_across_tool_messages(
                         message_id="msg_assistant",
                         kind="tool_call",
                         content="",
-                        metadata={"tool_call_id": "call_1", "tool_name": "grep", "arguments": {"pattern": "TODO"}},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Grep", "arguments": {"pattern": "TODO"}},
                     ),
                     MessagePart(
                         id="part_call_2",
@@ -345,7 +318,7 @@ def test_context_builder_accepts_parallel_tool_calls_split_across_tool_messages(
                         message_id="msg_tool_1",
                         kind="tool_result",
                         content="found",
-                        metadata={"tool_call_id": "call_1", "tool_name": "grep"},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Grep"},
                     )
                 ],
             ),

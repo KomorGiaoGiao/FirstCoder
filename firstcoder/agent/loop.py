@@ -20,8 +20,8 @@ from firstcoder.agent.session import AgentSession, PendingPermissionExecution
 from firstcoder.agent.stagnation import StagnationGuard, append_guidance
 from firstcoder.agent.telemetry import AgentTurnTelemetry
 from firstcoder.agent.task_boundary_classifier import TaskBoundaryClassifier
-from firstcoder.agent.task_plan_policy import TaskPlanPolicy, render_current_task_plan_snapshot
-from firstcoder.agent.tool_execution import ToolExecutionEvent, ToolExecutor
+from firstcoder.agent.task_plan_policy import TaskPlanPolicy
+from firstcoder.tools.tool_batch import ToolExecutionEvent, ToolBatchExecutor
 from firstcoder.agent.tool_settlement import ToolCallSettlement
 from firstcoder.agent.background import (
     DEFAULT_BACKGROUND_TOOL_NAMES,
@@ -171,13 +171,7 @@ class AgentLoop:
             for tool in tools:
                 if tool.name not in self.session.tool_registry.names():
                     self.session.tool_registry.register(tool)
-        self._mcp_tool_names = {
-            name
-            for name in self.session.tool_registry.names()
-            if name.startswith("mcp__")
-        }
-        self._active_mcp_tool_names: set[str] = set()
-        self.tool_executor = ToolExecutor(
+        self.tool_executor = ToolBatchExecutor(
             session=session,
             settlement=self.tool_settlement,
             emit_event=self._emit_tool_event,
@@ -607,6 +601,13 @@ class AgentLoop:
         self._check_turn_timeout()
         self._check_cancelled()
         response = self.provider.complete(prepared.request)
+        self.session.cache_audit.record(
+            prepared.request,
+            response,
+            provider=self.provider.name,
+            purpose="main",
+            turn=self.session.current_turn,
+        )
         self._record_projection_consumed(prepared)
         return response
 
@@ -686,6 +687,13 @@ class AgentLoop:
                 ProviderErrorKind.API_ERROR,
                 "provider stream ended without message_completed event",
             )
+        self.session.cache_audit.record(
+            prepared.request,
+            final_response,
+            provider=self.provider.name,
+            purpose="main",
+            turn=self.session.current_turn,
+        )
         self._record_projection_consumed(prepared)
         return final_response
 
@@ -1106,6 +1114,7 @@ class AgentLoop:
                     ),
                     trigger=ContextWindowTrigger.AUTO,
                     current_turn=self.session.current_turn,
+                    cache_audit=self.session.cache_audit,
                 )
             )
             if result.status == "success":
@@ -1233,14 +1242,6 @@ class AgentLoop:
                 *system_prefix,
                 ChatMessage(role="system", content=acceptance_contract),
             ]
-        if resolved_view.task_plan is not None:
-            system_prefix = [
-                *system_prefix,
-                ChatMessage(
-                    role="system",
-                    content=render_current_task_plan_snapshot(resolved_view.task_plan),
-                ),
-            ]
         return self._build_provider_messages(
             resolved_view,
             system_prefix=system_prefix,
@@ -1255,11 +1256,6 @@ class AgentLoop:
         definitions = []
         for definition in self.session.tool_registry.definitions():
             if definition.name in HIDDEN_TOOL_STATUS_NAMES:
-                continue
-            if (
-                definition.name in self._mcp_tool_names
-                and definition.name not in self._active_mcp_tool_names
-            ):
                 continue
             if definition.name == "think" and not self.runtime_capabilities.expose_think_tool:
                 continue
@@ -1337,7 +1333,7 @@ class AgentLoop:
 
     def _begin_turn(self, *, new_user_turn: bool = True) -> None:
         if new_user_turn:
-            self._active_mcp_tool_names.clear()
+            self.session.tool_registry.reset_mcp_visibility()
             self.provider_call_count = 0
             self.turn_started_at = self.clock()
             self.telemetry_started_at = self.telemetry_clock()
@@ -1371,7 +1367,6 @@ class AgentLoop:
         return self.stagnation_guard.validate(tool_call)
 
     def _observe_tool_result(self, tool_call: ToolCall, result: ToolResult) -> None:
-        self._observe_mcp_search_result(tool_call, result)
         self.turn_telemetry.observe_tool_result(
             tool_call,
             result,
@@ -1440,34 +1435,11 @@ class AgentLoop:
         return None
 
     def _validate_mcp_tool_call(self, tool_call: ToolCall) -> ToolResult | None:
-        if tool_call.name not in self._mcp_tool_names:
-            return None
-        if tool_call.name in self._active_mcp_tool_names:
-            return None
-        return make_error_result(
-            tool_call.name,
-            "MCP tool is not active for this user turn. Call mcp_tool_search first.",
-            mcp_activation_required=True,
-        )
-
-    def _observe_mcp_search_result(
-        self,
-        tool_call: ToolCall,
-        result: ToolResult,
-    ) -> None:
-        if tool_call.name != "mcp_tool_search" or not result.ok:
-            return
-        payload = result.data.get("mcp_tool_search")
-        if not isinstance(payload, dict):
-            return
-        activated = payload.get("activated_tools")
-        if not isinstance(activated, list):
-            return
-        self._active_mcp_tool_names.update(
-            name
-            for name in activated
-            if isinstance(name, str) and name in self._mcp_tool_names
-        )
+        if tool_call.name.startswith("mcp__") and not self.session.tool_registry.is_visible(tool_call.name):
+            return make_error_result(tool_call.name,
+                "MCP tool is not active for this user turn. Call mcp_tool_search first.",
+                mcp_activation_required=True)
+        return None
 
     def _append_pending_guidance(self) -> None:
         if self.guidance_provider is None:

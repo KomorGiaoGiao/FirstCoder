@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.tool_helpers import run_tool
+
 from firstcoder.tools.git_log import create_git_log_tool
 from firstcoder.utils import git as git_utils
 
@@ -21,7 +23,7 @@ def test_git_log_returns_commit_history(tmp_path, monkeypatch):
     monkeypatch.setattr(git_utils, "run_git", fake_run_git)
     tool = create_git_log_tool(tmp_path)
 
-    result = tool.executor()
+    result = run_tool(tool)
 
     assert result.ok is True
     assert "abc1234 修复 bug" in result.content
@@ -37,7 +39,7 @@ def test_git_log_returns_error_outside_git_repo(tmp_path, monkeypatch):
     )
     tool = create_git_log_tool(tmp_path)
 
-    result = tool.executor()
+    result = run_tool(tool)
 
     assert result.ok is False
     assert "不是 git 仓库" in result.error
@@ -51,7 +53,7 @@ def test_git_log_rejects_non_positive_max_entries(tmp_path, monkeypatch):
     )
     tool = create_git_log_tool(tmp_path)
 
-    result = tool.executor(max_entries=0)
+    result = run_tool(tool, max_entries=0)
 
     assert result.ok is False
     assert result.error == "max_entries 必须大于 0"
@@ -60,7 +62,7 @@ def test_git_log_rejects_non_positive_max_entries(tmp_path, monkeypatch):
 def test_git_log_rejects_path_outside_root(tmp_path):
     tool = create_git_log_tool(tmp_path)
 
-    result = tool.executor(path="../outside.txt")
+    result = run_tool(tool, path="../outside.txt")
 
     assert result.ok is False
     assert "超出项目目录" in result.error
@@ -80,7 +82,7 @@ def test_git_log_supports_path_filter(tmp_path, monkeypatch):
     (tmp_path / "src" / "main.py").write_text("x", encoding="utf-8")
     tool = create_git_log_tool(tmp_path)
 
-    result = tool.executor(path="src/main.py", max_entries=5)
+    result = run_tool(tool, path="src/main.py", max_entries=5)
 
     assert result.ok is True
     assert "src/main.py" in captured_args["args"]

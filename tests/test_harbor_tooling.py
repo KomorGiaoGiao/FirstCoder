@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+import io
 import json
+import os
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
 
 from benchmark.harbor.shared.preflight import build_mounts, render_report, run_preflight
+from benchmark.harbor.shared.prepare_python_runtime import (
+    extract_python_runtime_archive,
+    select_python_runtime_asset,
+)
 from benchmark.harbor.shared.prepare_wheelhouse import build_download_command, project_requirements
 from benchmark.harbor.shared.summarize import compare_runs, summarize_run
 from benchmark.harbor.terminal_bench.run_terminal_bench_ab import FIXED_TASKS, build_harbor_command
@@ -141,6 +148,121 @@ def test_build_mounts_uses_writable_cache_and_read_only_wheelhouse(tmp_path: Pat
     assert mounts[1]["read_only"] is True
 
 
+def test_build_mounts_adds_read_only_python_runtime(tmp_path: Path) -> None:
+    mounts = build_mounts(
+        tmp_path / "cache",
+        python_runtime_dir=tmp_path / "python-runtime",
+    )
+
+    assert mounts[-1] == {
+        "type": "bind",
+        "source": str((tmp_path / "python-runtime").resolve()),
+        "target": "/opt/firstcoder-python-runtime",
+        "read_only": True,
+    }
+
+
+def test_preflight_rejects_python_runtime_without_python311(tmp_path: Path) -> None:
+    runtime_dir = tmp_path / "python-runtime"
+    (runtime_dir / "bin").mkdir(parents=True)
+    (runtime_dir / "bin" / "python3.12").touch()
+    env_file = tmp_path / ".env.harbor"
+    _write_env(env_file)
+
+    report = run_preflight(
+        env_file=env_file,
+        cache_dir=tmp_path / "cache",
+        python_runtime_dir=runtime_dir,
+        probe_network=False,
+        command_runner=_successful_runner,
+    )
+
+    checks = {check.name: check for check in report.checks}
+    assert checks["python_runtime"].status == "fail"
+    assert "Python 3.11" in checks["python_runtime"].message
+
+
+def test_preflight_accepts_executable_python311_runtime(tmp_path: Path) -> None:
+    runtime_dir = tmp_path / "python-runtime"
+    runtime_python = runtime_dir / "bin" / "python3.11"
+    runtime_python.parent.mkdir(parents=True)
+    runtime_python.write_text("runtime", encoding="utf-8")
+    runtime_python.chmod(0o755)
+    env_file = tmp_path / ".env.harbor"
+    _write_env(env_file)
+
+    report = run_preflight(
+        env_file=env_file,
+        cache_dir=tmp_path / "cache",
+        python_runtime_dir=runtime_dir,
+        probe_network=False,
+        command_runner=_successful_runner,
+    )
+
+    checks = {check.name: check for check in report.checks}
+    assert checks["python_runtime"].status == "pass"
+
+
+def test_select_python_runtime_asset_picks_linux_amd64_cpython311() -> None:
+    assert callable(select_python_runtime_asset)
+    release = {
+        "assets": [
+            {
+                "name": "cpython-3.11.17+20261015-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
+                "browser_download_url": "https://example.test/arm64.tar.gz",
+            },
+            {
+                "name": "cpython-3.11.18+20261124-x86_64-unknown-linux-gnu-install_only.tar.gz",
+                "browser_download_url": "https://example.test/full.tar.gz",
+            },
+            {
+                "name": "cpython-3.11.18+20261124-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+                "browser_download_url": "https://example.test/stripped.tar.gz",
+            },
+        ]
+    }
+
+    asset = select_python_runtime_asset(release)
+
+    assert asset["name"].endswith("x86_64-unknown-linux-gnu-install_only_stripped.tar.gz")
+    assert asset["browser_download_url"] == "https://example.test/stripped.tar.gz"
+
+
+def test_extract_python_runtime_archive_creates_mountable_python_root(tmp_path: Path) -> None:
+    assert callable(extract_python_runtime_archive)
+    archive_path = tmp_path / "runtime.tar.gz"
+    with tarfile.open(archive_path, "w:gz") as archive:
+        for name, payload in (
+            ("python/bin/python3.11", b"python-runtime"),
+            ("python/lib/python3.11/venv/__init__.py", b""),
+            ("python/lib/python3.11/ensurepip/__init__.py", b""),
+        ):
+            info = tarfile.TarInfo(name)
+            info.mode = 0o755 if name.endswith("python3.11") else 0o644
+            info.size = len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+
+    runtime_dir = tmp_path / "runtime"
+    extract_python_runtime_archive(archive_path, runtime_dir)
+
+    assert (runtime_dir / "bin" / "python3.11").read_bytes() == b"python-runtime"
+    assert os.access(runtime_dir / "bin" / "python3.11", os.X_OK)
+    assert (runtime_dir / "lib" / "python3.11" / "venv" / "__init__.py").is_file()
+
+
+def test_extract_python_runtime_archive_rejects_paths_outside_python_root(tmp_path: Path) -> None:
+    assert callable(extract_python_runtime_archive)
+    archive_path = tmp_path / "unsafe.tar.gz"
+    with tarfile.open(archive_path, "w:gz") as archive:
+        info = tarfile.TarInfo("python/../../outside.txt")
+        payload = b"outside"
+        info.size = len(payload)
+        archive.addfile(info, io.BytesIO(payload))
+
+    with pytest.raises(ValueError, match="outside the Python root"):
+        extract_python_runtime_archive(archive_path, tmp_path / "runtime")
+
+
 def test_summarize_run_separates_infrastructure_reward_only_and_end_to_end_rates(tmp_path: Path) -> None:
     run_dir = tmp_path / "run"
     _write_trial(run_dir / "pass", reward=1.0, telemetry=True)
@@ -208,6 +330,7 @@ def test_fixed_ab_command_is_single_concurrency_and_uses_safe_env_references(tmp
         max_tool_rounds=120,
         reasoning_effort="medium",
         wheelhouse_only=True,
+        python_runtime_dir=tmp_path / "python-runtime",
     )
 
     assert command[:4] == ["harbor", "run", "--dataset", "terminal-bench@2.0"]
@@ -227,6 +350,8 @@ def test_fixed_ab_command_is_single_concurrency_and_uses_safe_env_references(tmp
     assert "FIRSTCODER_WHEELHOUSE_ONLY=1" in command
     mounts = json.loads(command[command.index("--mounts") + 1])
     assert mounts[1]["read_only"] is True
+    assert mounts[2]["target"] == "/opt/firstcoder-python-runtime"
+    assert mounts[2]["read_only"] is True
 
 
 def test_fixed_ab_command_omits_provider_specific_reasoning_default(tmp_path: Path) -> None:

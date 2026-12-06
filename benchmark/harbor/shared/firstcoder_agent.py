@@ -27,10 +27,12 @@ _AGENT_ROOT: Final = "/opt/firstcoder-agent"
 _REMOTE_SOURCE_DIR: Final = "/installed-agent/firstcoder-src"
 _SESSION_ROOT: Final = "/tmp/firstcoder-harbor-sessions"
 _CONFIG_ROOT: Final = "/tmp/firstcoder-harbor-config"
+_PYTHON_RUNTIME_DIR: Final = "/opt/firstcoder-python-runtime"
 # Download cache for pip/uv. Bind-mount a host directory here (Harbor
 # ``--mounts``) so FirstCoder's dependencies download once and are reused
 # across trials and containers instead of being fetched for every task.
 _CACHE_DIR: Final = "/opt/firstcoder-cache"
+_CACHE_RUNTIME_DIR: Final = f"{_CACHE_DIR}/python-runtime-linux-amd64"
 _WHEELHOUSE_DIR: Final = "/opt/firstcoder-wheelhouse"
 _DEFAULT_PACKAGE: Final = (
     "https://github.com/KomorGiaoGiao/FirstCoder/archive/refs/heads/main.zip"
@@ -241,6 +243,7 @@ class FirstCoderHarborAgent(BaseInstalledAgent):
         return (
             "set -o pipefail; "
             f"{_catalog_bootstrap_command(supports_vision=self._supports_vision)}"
+            f"{_tls_env_command()}"
             f"XDG_CONFIG_HOME={shlex.quote(_CONFIG_ROOT)} "
             f"{shlex.quote(_venv_python())} -m firstcoder "
             "--benchmark --project . "
@@ -265,11 +268,22 @@ class FirstCoderHarborAgent(BaseInstalledAgent):
 
 
     @staticmethod
-    def _python_setup_command() -> str:
+    def _python_setup_command(
+        runtime_dir: str | Path = _PYTHON_RUNTIME_DIR,
+        cache_runtime_dir: str | Path = _CACHE_RUNTIME_DIR,
+    ) -> str:
         """Ensure FirstCoder has an isolated Python 3.11+ runtime across task images."""
 
+        runtime_python = shlex.quote(str(Path(runtime_dir) / "bin" / "python3.11"))
+        cache_runtime_python = shlex.quote(
+            str(Path(cache_runtime_dir) / "bin" / "python3.11")
+        )
         return """set -euo pipefail
 AGENT_ROOT=/opt/firstcoder-agent
+RUNTIME_PYTHON=__RUNTIME_PYTHON__
+if [ ! -x "$RUNTIME_PYTHON" ] && [ -x __CACHE_RUNTIME_PYTHON__ ]; then
+  RUNTIME_PYTHON=__CACHE_RUNTIME_PYTHON__
+fi
 find_python() {
   for candidate in python3.12 python3.11 python3; do
     if command -v "$candidate" >/dev/null 2>&1 && \\
@@ -302,6 +316,12 @@ retry() {
     attempt=$((attempt + 1))
   done
 }
+if [ -x "$RUNTIME_PYTHON" ] && \\
+   "$RUNTIME_PYTHON" -c "import sys; raise SystemExit(sys.version_info < (3, 11))" && \\
+   has_venv "$RUNTIME_PYTHON"; then
+  echo "FirstCoder Harbor agent: using mounted Python runtime $RUNTIME_PYTHON" >&2
+  exit 0
+fi
 PYTHON_BIN="$(find_python || true)"
 PACKAGE_MANAGER="unsupported"
 if command -v apt-get >/dev/null 2>&1; then
@@ -387,7 +407,20 @@ if [ -z "$PYTHON_BIN" ] || ! has_venv "$PYTHON_BIN"; then
   echo "FirstCoder Harbor agent requires Python 3.11+ with venv and pip after bootstrap." >&2
   exit 64
 fi
-"""
+""".replace("__RUNTIME_PYTHON__", runtime_python).replace(
+            "__CACHE_RUNTIME_PYTHON__", cache_runtime_python
+        )
+
+
+def _tls_env_command() -> str:
+    """为没有系统 CA 的任务镜像提供标准信任根，保留显式证书配置。"""
+
+    lookup = shlex.quote("import certifi; print(certifi.where())")
+    return (
+        'if [ -z "${SSL_CERT_FILE:-}" ]; then '
+        f'SSL_CERT_FILE="$({shlex.quote(_venv_python())} -c {lookup})"; '
+        'export SSL_CERT_FILE; fi; '
+    )
 
 
 def _catalog_bootstrap_command(*, supports_vision: bool = True) -> str:
@@ -444,7 +477,7 @@ def _attachment_discovery_command(instruction: str) -> str:
 
 
 def _default_source_dir() -> Path | None:
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[3]
     return root if (root / "pyproject.toml").is_file() else None
 
 
@@ -468,7 +501,10 @@ def _install_command(install_spec: str) -> str:
         f"WHEELHOUSE_DIR={quoted_wheelhouse}; "
         'UV_BIN="$AGENT_ROOT/bin/uv"; '
         'PYTHON_BIN=""; '
-        'if [ -x "$UV_BIN" ]; then PYTHON_BIN="$("$UV_BIN" python find 3.11)"; fi; '
+        f'RUNTIME_PYTHON={shlex.quote(_PYTHON_RUNTIME_DIR + "/bin/python3.11")}; '
+        f'if [ ! -x "$RUNTIME_PYTHON" ]; then RUNTIME_PYTHON={shlex.quote(_CACHE_RUNTIME_DIR + "/bin/python3.11")}; fi; '
+        'if [ -x "$RUNTIME_PYTHON" ]; then PYTHON_BIN="$RUNTIME_PYTHON"; fi; '
+        'if [ -z "$PYTHON_BIN" ] && [ -x "$UV_BIN" ]; then PYTHON_BIN="$("$UV_BIN" python find 3.11)"; fi; '
         'for candidate in python3.12 python3.11 python3; do '
         '  [ -n "$PYTHON_BIN" ] && break; '
         '  if command -v "$candidate" >/dev/null 2>&1 && '

@@ -31,7 +31,7 @@ class CurrentSession:
 
 
 def _tool(name: str) -> Tool:
-    return Tool(ToolDefinition(name=name, description=name, parameters={"type": "object"}), lambda **_: ToolResult(name, True, "ok"))
+    return Tool.from_function(ToolDefinition(name=name, description=name, parameters={"type": "object"}), lambda **_: ToolResult(name, True, "ok"))
 
 
 def test_new_fork_and_resume_use_current_tool_provider(tmp_path: Path) -> None:

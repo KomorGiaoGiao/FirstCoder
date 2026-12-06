@@ -53,13 +53,13 @@ def adapt_mcp_tool(
             return make_error_result(name, "MCP 工具调用失败。")
         return _tool_result(name, server, tool_name, result)
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name=name,
             description=discovered_tool.description or f"调用 MCP 工具 {server}/{tool_name}。",
             parameters=parameters,
         ),
-        executor=execute,
+        function=execute,
         permission=ToolPermissionSpec(
             action=PermissionAction.MCP_TOOL,
             target_value=f"{server}/{tool_name}",

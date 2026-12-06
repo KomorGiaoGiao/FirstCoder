@@ -14,6 +14,7 @@ from firstcoder.context.llm_compact import (
     normalize_coding_handoff,
 )
 from firstcoder.context.models import AgentMessage
+from firstcoder.context.cache_audit import CacheAuditRecorder
 from firstcoder.context.tool_sequence import InvalidToolCallSequenceError, validate_tool_call_sequence
 from firstcoder.providers.base import ChatProvider
 from firstcoder.providers.errors import ProviderError, ProviderErrorKind
@@ -33,33 +34,66 @@ class ProviderLlmCompactSummarizer(LlmCompactSummarizer):
         self.max_tokens = max_tokens
 
     def summarize(self, messages: list[AgentMessage], *, summary_mode: str = "default") -> LlmCompactSummary:
+        return self._summarize(messages, summary_mode=summary_mode)
+
+    def summarize_with_audit(
+        self,
+        messages: list[AgentMessage],
+        *,
+        summary_mode: str,
+        cache_audit: CacheAuditRecorder,
+        current_turn: int,
+    ) -> LlmCompactSummary:
+        return self._summarize(
+            messages,
+            summary_mode=summary_mode,
+            cache_audit=cache_audit,
+            current_turn=current_turn,
+        )
+
+    def _summarize(
+        self,
+        messages: list[AgentMessage],
+        *,
+        summary_mode: str,
+        cache_audit: CacheAuditRecorder | None = None,
+        current_turn: int = 0,
+    ) -> LlmCompactSummary:
         tail = _tail_boundary(messages)
         prompt = _build_summary_prompt(messages, summary_mode=summary_mode)
         try:
-            response = self.provider.complete(
-                ChatRequest(
-                    messages=[
-                        ChatMessage(
-                            role="system",
-                            content=(
-                                "你是 FirstCoder 的上下文压缩器。输出简洁的 coding handoff；"
-                                "必须且只能使用指定的七个 Markdown 标题，每个恰好一次；"
-                                "只在标题下写有证据支持的事实。不要选择 checkpoint 边界。"
-                            ),
+            request = ChatRequest(
+                messages=[
+                    ChatMessage(
+                        role="system",
+                        content=(
+                            "你是 FirstCoder 的上下文压缩器。输出简洁的 coding handoff；"
+                            "必须且只能使用指定的七个 Markdown 标题，每个恰好一次；"
+                            "只在标题下写有证据支持的事实。不要选择 checkpoint 边界。"
+                            "程序会另行保留最新任务清单；不要重建任务清单或猜测任务版本。"
                         ),
-                        ChatMessage(role="user", content=prompt),
-                    ],
-                    tools=[],
-                    tool_choice="none",
-                    max_tokens=self.max_tokens,
-                )
+                    ),
+                    ChatMessage(role="user", content=prompt),
+                ],
+                tools=[],
+                tool_choice="none",
+                max_tokens=self.max_tokens,
             )
+            response = self.provider.complete(request)
         except ProviderError as error:
             if error.kind == ProviderErrorKind.PROMPT_TOO_LONG:
                 raise PromptTooLongError(str(error)) from error
             if error.kind == ProviderErrorKind.TIMEOUT:
                 raise CompactTimeoutError(str(error)) from error
             raise NoSummaryError(str(error)) from error
+        if cache_audit is not None:
+            cache_audit.record(
+                request,
+                response,
+                provider=self.provider.name,
+                purpose="summary",
+                turn=current_turn,
+            )
         summary = response.content.strip()
         if not summary:
             raise NoSummaryError("empty summary")

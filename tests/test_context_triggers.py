@@ -54,7 +54,7 @@ def test_request_token_estimate_includes_system_messages_tools_and_reserved_outp
         ],
         tools=[
             ToolDefinition(
-                name="view",
+                name="Read",
                 description="read a file" * 20,
                 parameters={"type": "object", "properties": {"path": {"type": "string"}}},
             )
@@ -97,7 +97,7 @@ def test_large_single_tool_result_does_not_bypass_dynamic_watermark() -> None:
                 "large tool output" * 20,
                 role="tool",
                 kind="tool_result",
-                metadata={"tool_call_id": "call_1", "tool_name": "shell"},
+                metadata={"tool_call_id": "call_1", "tool_name": "Bash"},
             )
         ],
     )
@@ -127,14 +127,14 @@ def test_large_turn_tool_results_do_not_bypass_dynamic_watermark() -> None:
                 "tool output" * 10,
                 role="tool",
                 kind="tool_result",
-                metadata={"tool_call_id": "call_1", "tool_name": "shell", "turn_id": "turn_1"},
+                metadata={"tool_call_id": "call_1", "tool_name": "Bash", "turn_id": "turn_1"},
             ),
             _message(
                 "msg_tool_2",
                 "tool output" * 10,
                 role="tool",
                 kind="tool_result",
-                metadata={"tool_call_id": "call_2", "tool_name": "shell", "turn_id": "turn_1"},
+                metadata={"tool_call_id": "call_2", "tool_name": "Bash", "turn_id": "turn_1"},
             ),
         ],
     )
@@ -258,7 +258,7 @@ def test_checkpointed_large_tool_result_is_excluded_from_archive_guard() -> None
                 "large old tool output" * 50,
                 role="tool",
                 kind="tool_result",
-                metadata={"tool_call_id": "call_old", "tool_name": "shell"},
+                metadata={"tool_call_id": "call_old", "tool_name": "Bash"},
             ),
             _message("msg_tail", "tail"),
         ],

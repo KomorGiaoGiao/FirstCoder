@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+from tests.tool_helpers import run_tool
+
 import threading
 from dataclasses import dataclass, field
 
@@ -87,7 +89,7 @@ def _bg_tool(name: str, *, executor=None) -> Tool:
     def default_executor(text: str = "") -> ToolResult:
         return ToolResult(name=name, ok=True, content=f"{name}:{text}")
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name=name,
             description=f"tool {name}",
@@ -96,7 +98,7 @@ def _bg_tool(name: str, *, executor=None) -> Tool:
                 "properties": {"text": {"type": "string"}},
             },
         ),
-        executor=executor or default_executor,
+        function=executor or default_executor,
     )
 
 
@@ -152,7 +154,7 @@ def test_has_background_control_fields() -> None:
 
 def test_with_background_controls_adds_optional_schema_only() -> None:
     base = ToolDefinition(
-        name="shell",
+        name="Bash",
         description="run",
         parameters={"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]},
     )
@@ -175,8 +177,8 @@ def test_manager_runs_job_and_emits_completed_notification() -> None:
     manager = BackgroundJobManager()
     try:
         job = manager.start(
-            lambda: make_text_result("shell", "hello output"),
-            tool_name="shell",
+            lambda: make_text_result("Bash", "hello output"),
+            tool_name="Bash",
             label="probe",
             task_id="inspect",
             observed_revision=3,
@@ -218,7 +220,7 @@ def test_manager_marks_failed_when_function_raises() -> None:
         raise RuntimeError("kaboom")
 
     try:
-        manager.start(boom, tool_name="shell")
+        manager.start(boom, tool_name="Bash")
         assert manager.wait(timeout=5) is True
         note = manager.collect_completed()[0]
         assert note.status == "failed"
@@ -231,9 +233,9 @@ def test_manager_enforces_capacity() -> None:
     manager = BackgroundJobManager(max_jobs=1, max_workers=2)
     release = threading.Event()
     try:
-        manager.start(lambda: (release.wait(5), make_text_result("shell", "done"))[1], tool_name="shell")
+        manager.start(lambda: (release.wait(5), make_text_result("Bash", "done"))[1], tool_name="Bash")
         with pytest.raises(BackgroundCapacityError):
-            manager.start(lambda: make_text_result("shell", "second"), tool_name="shell")
+            manager.start(lambda: make_text_result("Bash", "second"), tool_name="Bash")
         release.set()
         assert manager.wait(timeout=5) is True
     finally:
@@ -247,11 +249,11 @@ def test_manager_cancel_before_start_marks_cancelled() -> None:
     started = threading.Event()
     try:
         manager.start(
-            lambda: (started.set(), gate.wait(5), make_text_result("shell", "first"))[2],
-            tool_name="shell",
+            lambda: (started.set(), gate.wait(5), make_text_result("Bash", "first"))[2],
+            tool_name="Bash",
         )
         assert started.wait(timeout=5) is True
-        queued = manager.start(lambda: make_text_result("shell", "second"), tool_name="shell")
+        queued = manager.start(lambda: make_text_result("Bash", "second"), tool_name="Bash")
         cancelled = manager.cancel(queued.id)
         assert cancelled is not None
         assert cancelled.status == "cancelled"
@@ -264,7 +266,7 @@ def test_manager_cancel_before_start_marks_cancelled() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ToolExecutor dispatch via AgentLoop
+# ToolBatchExecutor dispatch via AgentLoop
 # ---------------------------------------------------------------------------
 
 
@@ -298,14 +300,14 @@ def test_background_placeholder_closes_tool_call_and_passes_sequence(tmp_path) -
         loop = _loop_with_manager(
             store,
             "sess_bg_placeholder",
-            tools=[_bg_tool("shell")],
+            tools=[_bg_tool("Bash")],
             manager=manager,
         )
         session = loop.session
         session.append_user_message("go [context: basis_message_id=msg_x]")
         call = _tool_call(
             "call_bg",
-            "shell",
+            "Bash",
             text="ok",
             run_in_background=True,
             task_id="inspect",
@@ -343,18 +345,18 @@ def test_run_in_background_stripped_before_executor(tmp_path) -> None:
     def record(text: str = "") -> ToolResult:
         seen["text"] = text
         seen["keys"] = "captured"
-        return make_text_result("shell", f"ran:{text}")
+        return make_text_result("Bash", f"ran:{text}")
 
     try:
         loop = _loop_with_manager(
             store,
             "sess_bg_strip",
-            tools=[_bg_tool("shell", executor=record)],
+            tools=[_bg_tool("Bash", executor=record)],
             manager=manager,
         )
         session = loop.session
         session.append_user_message("go [context: basis_message_id=msg_x]")
-        call = _tool_call("call_bg", "shell", text="payload", run_in_background=True, background_label="lbl")
+        call = _tool_call("call_bg", "Bash", text="payload", run_in_background=True, background_label="lbl")
         session.append_assistant_response(_assistant_with_tool_call(call))
         loop.tool_executor.execute_interactive([call])
         assert manager.wait(timeout=5) is True
@@ -397,13 +399,13 @@ def test_disallowed_tool_rejects_run_in_background(tmp_path) -> None:
 
 def test_background_dispatch_disabled_without_manager(tmp_path) -> None:
     store = JsonlSessionStore(tmp_path)
-    session = AgentSession.create(store=store, session_id="sess_bg_off", tools=[_bg_tool("shell")])
+    session = AgentSession.create(store=store, session_id="sess_bg_off", tools=[_bg_tool("Bash")])
     loop = AgentLoop(
         session=session,
         provider=FakeProvider([ChatResponse(provider="fake", model="fake-model", content="done")]),
     )
     session.append_user_message("go [context: basis_message_id=msg_x]")
-    call = _tool_call("call_bg", "shell", text="x", run_in_background=True)
+    call = _tool_call("call_bg", "Bash", text="x", run_in_background=True)
     session.append_assistant_response(_assistant_with_tool_call(call))
     loop.tool_executor.execute_interactive([call])
 
@@ -420,12 +422,12 @@ def test_background_task_id_requires_current_plan_and_existing_task(tmp_path) ->
         loop = _loop_with_manager(
             store,
             "sess_bg_task_validation",
-            tools=[_bg_tool("shell")],
+            tools=[_bg_tool("Bash")],
             manager=manager,
         )
         session = loop.session
         session.append_user_message("go")
-        no_plan = _tool_call("call_no_plan", "shell", text="x", run_in_background=True, task_id="inspect")
+        no_plan = _tool_call("call_no_plan", "Bash", text="x", run_in_background=True, task_id="inspect")
         session.append_assistant_response(_assistant_with_tool_call(no_plan))
         loop.tool_executor.execute_interactive([no_plan])
         no_plan_result = [message for message in session.rebuild_view().messages if message.role == "tool"][0].parts[0]
@@ -434,7 +436,7 @@ def test_background_task_id_requires_current_plan_and_existing_task(tmp_path) ->
         assert "task_create" in no_plan_result.content
 
         _create_task_plan(session, task_id="inspect")
-        missing = _tool_call("call_missing", "shell", text="x", run_in_background=True, task_id="missing")
+        missing = _tool_call("call_missing", "Bash", text="x", run_in_background=True, task_id="missing")
         session.append_assistant_response(_assistant_with_tool_call(missing))
         loop.tool_executor.execute_interactive([missing])
         missing_result = [message for message in session.rebuild_view().messages if message.role == "tool"][-1].parts[0]
@@ -453,14 +455,14 @@ def test_completed_job_projects_as_notification_not_second_tool_result(tmp_path)
         loop = _loop_with_manager(
             store,
             "sess_bg_notify",
-            tools=[_bg_tool("shell")],
+            tools=[_bg_tool("Bash")],
             manager=manager,
         )
         session = loop.session
         session.append_user_message("go [context: basis_message_id=msg_x]")
         call = _tool_call(
             "call_bg",
-            "shell",
+            "Bash",
             text="ok",
             run_in_background=True,
             task_id="inspect",
@@ -510,13 +512,13 @@ def test_failed_background_task_does_not_claim_task_completed(tmp_path) -> None:
         loop = _loop_with_manager(
             store,
             "sess_bg_task_failure",
-            tools=[_bg_tool("shell", executor=lambda text="": make_error_result("shell", "boom"))],
+            tools=[_bg_tool("Bash", executor=lambda text="": make_error_result("Bash", "boom"))],
             manager=manager,
         )
         session = loop.session
         _create_task_plan(session)
         session.append_user_message("go")
-        call = _tool_call("call_bg", "shell", text="x", run_in_background=True, task_id="inspect")
+        call = _tool_call("call_bg", "Bash", text="x", run_in_background=True, task_id="inspect")
         session.append_assistant_response(_assistant_with_tool_call(call))
         loop.tool_executor.execute_interactive([call])
         assert manager.wait(timeout=5) is True
@@ -537,13 +539,13 @@ def test_pending_background_task_completes_only_when_collected(tmp_path) -> None
         loop = _loop_with_manager(
             store,
             "sess_bg_pending_completion",
-            tools=[_bg_tool("shell")],
+            tools=[_bg_tool("Bash")],
             manager=manager,
         )
         session = loop.session
         _create_task_plan(session, status="pending")
         session.append_user_message("go")
-        call = _tool_call("call_bg", "shell", text="x", run_in_background=True, task_id="inspect")
+        call = _tool_call("call_bg", "Bash", text="x", run_in_background=True, task_id="inspect")
         session.append_assistant_response(_assistant_with_tool_call(call))
         loop.tool_executor.execute_interactive([call])
         assert manager.wait(timeout=5) is True
@@ -572,13 +574,13 @@ def test_task_plan_completion_callback_failure_is_not_reported_as_completed(tmp_
         loop = _loop_with_manager(
             store,
             "sess_bg_completion_failure",
-            tools=[_bg_tool("shell")],
+            tools=[_bg_tool("Bash")],
             manager=manager,
         )
         session = loop.session
         _create_task_plan(session)
         session.append_user_message("go")
-        call = _tool_call("call_bg", "shell", text="x", run_in_background=True, task_id="inspect")
+        call = _tool_call("call_bg", "Bash", text="x", run_in_background=True, task_id="inspect")
         session.append_assistant_response(_assistant_with_tool_call(call))
         loop.tool_executor.execute_interactive([call])
         assert manager.wait(timeout=5) is True
@@ -613,19 +615,19 @@ def test_shared_background_manager_isolates_jobs_by_session(tmp_path) -> None:
     def blocking(text: str = "") -> ToolResult:
         started.set()
         release.wait(5)
-        return make_text_result("shell", f"done:{text}")
+        return make_text_result("Bash", f"done:{text}")
 
     try:
         loop_a = _loop_with_manager(
             store,
             "sess_bg_a",
-            tools=[_bg_tool("shell", executor=blocking)],
+            tools=[_bg_tool("Bash", executor=blocking)],
             manager=manager,
         )
         session_a = loop_a.session
         _create_task_plan(session_a)
         session_a.append_user_message("go")
-        call = _tool_call("call_a", "shell", text="a", run_in_background=True, task_id="inspect")
+        call = _tool_call("call_a", "Bash", text="a", run_in_background=True, task_id="inspect")
         session_a.append_assistant_response(_assistant_with_tool_call(call))
         loop_a.tool_executor.execute_interactive([call])
         assert started.wait(timeout=5) is True
@@ -633,7 +635,7 @@ def test_shared_background_manager_isolates_jobs_by_session(tmp_path) -> None:
         loop_b = _loop_with_manager(
             store,
             "sess_bg_b",
-            tools=[_bg_tool("shell")],
+            tools=[_bg_tool("Bash")],
             manager=manager,
         )
         session_b = loop_b.session
@@ -675,19 +677,19 @@ def test_cancelled_background_task_does_not_complete_plan_when_tool_ignores_canc
     def ignore_cancel(text: str = "") -> ToolResult:
         started.set()
         release.wait(5)
-        return make_text_result("shell", f"done:{text}")
+        return make_text_result("Bash", f"done:{text}")
 
     try:
         loop = _loop_with_manager(
             store,
             "sess_bg_task_cancel",
-            tools=[_bg_tool("shell", executor=ignore_cancel)],
+            tools=[_bg_tool("Bash", executor=ignore_cancel)],
             manager=manager,
         )
         session = loop.session
         _create_task_plan(session)
         session.append_user_message("go")
-        call = _tool_call("call_bg", "shell", text="x", run_in_background=True, task_id="inspect")
+        call = _tool_call("call_bg", "Bash", text="x", run_in_background=True, task_id="inspect")
         session.append_assistant_response(_assistant_with_tool_call(call))
         loop.tool_executor.execute_interactive([call])
         assert started.wait(timeout=5) is True
@@ -719,13 +721,13 @@ def test_background_completion_does_not_overwrite_newer_task_state(tmp_path) -> 
         loop = _loop_with_manager(
             store,
             "sess_bg_task_conflict",
-            tools=[_bg_tool("shell", executor=lambda text="": (gate.wait(5), make_text_result("shell", "done"))[1])],
+            tools=[_bg_tool("Bash", executor=lambda text="": (gate.wait(5), make_text_result("Bash", "done"))[1])],
             manager=manager,
         )
         session = loop.session
         _create_task_plan(session)
         session.append_user_message("go")
-        call = _tool_call("call_bg", "shell", text="x", run_in_background=True, task_id="inspect")
+        call = _tool_call("call_bg", "Bash", text="x", run_in_background=True, task_id="inspect")
         session.append_assistant_response(_assistant_with_tool_call(call))
         loop.tool_executor.execute_interactive([call])
 
@@ -778,11 +780,11 @@ def test_end_to_end_model_receives_task_notification(tmp_path) -> None:
 
     def blocking(text: str = "") -> ToolResult:
         release_holder["event"].wait(5)
-        return make_text_result("shell", f"result:{text}")
+        return make_text_result("Bash", f"result:{text}")
 
     provider = ReleasingProvider(
         responses=[
-            _assistant_with_tool_call(_tool_call("call_bg", "shell", text="job", run_in_background=True)),
+            _assistant_with_tool_call(_tool_call("call_bg", "Bash", text="job", run_in_background=True)),
             _assistant_with_tool_call(_tool_call("call_note", "note", text="waiting")),
             ChatResponse(provider="fake", model="fake-model", content="all done"),
         ],
@@ -795,7 +797,7 @@ def test_end_to_end_model_receives_task_notification(tmp_path) -> None:
         loop = AgentLoop(
             session=session,
             provider=provider,
-            tools=[_bg_tool("shell", executor=blocking), _bg_tool("note")],
+            tools=[_bg_tool("Bash", executor=blocking), _bg_tool("note")],
             background_manager=manager,
         )
         result = loop._run_user_turn_sync("run a background job")
@@ -821,21 +823,21 @@ def test_end_to_end_model_receives_task_notification(tmp_path) -> None:
 def test_background_status_tool_lists_and_reads_jobs() -> None:
     manager = BackgroundJobManager()
     try:
-        manager.start(lambda: make_text_result("shell", "ok"), tool_name="shell", label="probe")
+        manager.start(lambda: make_text_result("Bash", "ok"), tool_name="Bash", label="probe")
         assert manager.wait(timeout=5) is True
         status_tool = create_background_status_tool(manager)
 
-        listed = status_tool.executor()
+        listed = run_tool(status_tool)
         assert listed.ok is True
         assert "bg_0001" in listed.content
         assert listed.data["jobs"][0]["job_id"] == "bg_0001"
 
-        one = status_tool.executor(job_id="bg_0001")
+        one = run_tool(status_tool, job_id="bg_0001")
         assert one.ok is True
-        assert one.data["job"]["tool_name"] == "shell"
+        assert one.data["job"]["tool_name"] == "Bash"
         assert one.data["job"]["summary"] == "ok"
 
-        missing = status_tool.executor(job_id="bg_9999")
+        missing = run_tool(status_tool, job_id="bg_9999")
         assert missing.ok is False
     finally:
         manager.shutdown()
@@ -846,12 +848,12 @@ def test_background_cancel_tool_handles_missing_and_existing() -> None:
     gate = threading.Event()
     try:
         cancel_tool = create_background_cancel_tool(manager)
-        missing = cancel_tool.executor(job_id="bg_9999")
+        missing = run_tool(cancel_tool, job_id="bg_9999")
         assert missing.ok is False
 
-        manager.start(lambda: (gate.wait(5), make_text_result("shell", "x"))[1], tool_name="shell")
-        running = manager.start(lambda: make_text_result("shell", "y"), tool_name="shell")
-        cancelled = cancel_tool.executor(job_id=running.id)
+        manager.start(lambda: (gate.wait(5), make_text_result("Bash", "x"))[1], tool_name="Bash")
+        running = manager.start(lambda: make_text_result("Bash", "y"), tool_name="Bash")
+        cancelled = run_tool(cancel_tool, job_id=running.id)
         assert cancelled.ok is True
         assert cancelled.data["job"]["job_id"] == running.id
     finally:
@@ -866,7 +868,7 @@ def test_render_task_notification_shape() -> None:
     text = render_task_notification(
         BackgroundNotification(
             job_id="bg_0001",
-            tool_name="shell",
+            tool_name="Bash",
             status="completed",
             summary="done",
             ok=True,
@@ -891,7 +893,7 @@ def test_render_task_notification_escapes_xml_content() -> None:
     text = render_task_notification(
         BackgroundNotification(
             job_id="bg_0001",
-            tool_name="shell",
+            tool_name="Bash",
             status="failed",
             summary="bad <xml> & output",
             ok=False,
@@ -906,7 +908,7 @@ def test_agent_loop_registers_background_control_tools_for_custom_tool_sets(tmp_
     store = JsonlSessionStore(tmp_path)
     manager = BackgroundJobManager()
     try:
-        session = AgentSession.create(store=store, session_id="sess_bg_control_tools", tools=[_bg_tool("shell")])
+        session = AgentSession.create(store=store, session_id="sess_bg_control_tools", tools=[_bg_tool("Bash")])
         loop = AgentLoop(
             session=session,
             provider=FakeProvider([ChatResponse(provider="fake", model="fake-model", content="done")]),
@@ -916,14 +918,14 @@ def test_agent_loop_registers_background_control_tools_for_custom_tool_sets(tmp_
         assert "background_status" in names
         assert "background_cancel" in names
         definitions = {definition.name: definition for definition in loop._provider_tool_definitions()}
-        assert "run_in_background" in definitions["shell"].parameters["properties"]
+        assert "run_in_background" in definitions["Bash"].parameters["properties"]
         assert "run_in_background" not in definitions["background_status"].parameters.get("properties", {})
     finally:
         manager.shutdown()
 
 
 def test_default_background_tool_names_exclude_control_and_mutation() -> None:
-    for excluded in ("task_boundary", "ask_user", "write", "edit", "delete", "apply_patch"):
+    for excluded in ("task_boundary", "ask_user", "Write", "Edit", "delete", "apply_patch"):
         assert excluded not in DEFAULT_BACKGROUND_TOOL_NAMES
-    for included in ("shell", "grep", "view", "diagnostics"):
+    for included in ("Bash", "Grep", "Read", "diagnostics"):
         assert included in DEFAULT_BACKGROUND_TOOL_NAMES

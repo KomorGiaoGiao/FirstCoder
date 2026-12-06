@@ -8,17 +8,20 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 from typing import Any
 
 from firstcoder.context.system_prompt import SystemPromptInputs
 from firstcoder.providers.types import ProviderCapabilities
 
 DEFAULT_PERMISSION_POLICY: dict[str, Any] = {
+    "platform": sys.platform,
+    "shell_dialect": "cmd" if sys.platform == "win32" else "/bin/sh",
     "path_access": "project_root_only",
     "read": "allow",
-    "write": "confirm",
+    "Write": "confirm",
     "delete": "confirm",
-    "shell": "confirm",
+    "Bash": "confirm",
     "network": "confirm",
     "mcp_tools": "confirm",
     "env_secrets": "redact",

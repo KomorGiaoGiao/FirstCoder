@@ -98,6 +98,8 @@ class TaskBoundaryClassifier:
     async def classify_async(self, basis_message_id: str) -> None:
         """流式主回复前运行隐藏分类，不向 UI 转发其任何事件。"""
 
+        import anyio
+
         for attempt in range(CLASSIFICATION_ATTEMPTS):
             try:
                 request = self.build_request(attempt=attempt)
@@ -105,20 +107,35 @@ class TaskBoundaryClassifier:
                 self._check_turn_timeout()
                 self._check_cancelled()
                 response = await self.provider.acomplete(request)
+                self.session.cache_audit.record(
+                    request,
+                    response,
+                    provider=self.provider.name,
+                    purpose="classifier",
+                    turn=self.session.current_turn,
+                )
             except ProviderError:
                 continue
             decision = parse_task_boundary_classification(response.content, basis_message_id=basis_message_id)
             if decision is not None:
-                self.record(decision, basis_message_id)
+                await anyio.to_thread.run_sync(self.record, decision, basis_message_id)
                 return
-        self.record("uncertain", basis_message_id)
+        await anyio.to_thread.run_sync(self.record, "uncertain", basis_message_id)
 
     def _complete(self, *, attempt: int) -> ChatResponse:
         request = self.build_request(attempt=attempt)
         self._reserve_provider_call()
         self._check_turn_timeout()
         self._check_cancelled()
-        return self.provider.complete(request)
+        response = self.provider.complete(request)
+        self.session.cache_audit.record(
+            request,
+            response,
+            provider=self.provider.name,
+            purpose="classifier",
+            turn=self.session.current_turn,
+        )
+        return response
 
     def build_request(self, *, attempt: int) -> ChatRequest:
         messages = self.context_builder.build_provider_messages(

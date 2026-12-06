@@ -199,7 +199,7 @@ def test_web_search_definition_constrains_enum_parameters(tmp_path):
     assert properties["livecrawl"]["enum"] == ["fallback", "preferred"]
 
 
-def test_web_search_normalizes_common_model_boolean_livecrawl(monkeypatch, tmp_path):
+def test_web_search_rejects_livecrawl_outside_declared_schema(monkeypatch, tmp_path):
     captured = {}
 
     def fake_urlopen(req, timeout):
@@ -211,6 +211,6 @@ def test_web_search_normalizes_common_model_boolean_livecrawl(monkeypatch, tmp_p
 
     result = registry.execute("web_search", {"query": "FirstCoder", "livecrawl": "false"})
 
-    assert result.ok is True
-    # Parallel 不支持 livecrawl，所以 body 里不该有 livecrawl
-    assert "livecrawl" not in captured["body"]
+    assert result.ok is False
+    assert "livecrawl" in result.error
+    assert captured == {}

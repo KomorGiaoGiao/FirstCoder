@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.tool_helpers import run_tool
+
 from dataclasses import dataclass
 
 import pytest
@@ -7,7 +9,7 @@ import pytest
 from firstcoder.mcp.adapter import adapt_mcp_tool
 from firstcoder.mcp.models import McpToolDescription
 from firstcoder.permissions.types import PermissionAction
-from firstcoder.tools.permission_registry import permission_request_for_tool
+from firstcoder.tools.permission_requests import permission_request_for_tool
 
 
 @dataclass
@@ -93,7 +95,7 @@ def test_adapt_mcp_tool_returns_error_for_invalid_schema_without_calling_manager
     manager = FakeManager()
     tool = adapt_mcp_tool(manager, "lark", McpToolDescription("bad_schema", None, {"type": "array"}))
 
-    result = tool.executor()
+    result = run_tool(tool)
 
     assert result.ok is False
     assert result.error == "MCP 工具参数 schema 无效。"
@@ -109,7 +111,7 @@ def test_adapt_mcp_tool_renders_text_and_retains_structured_metadata() -> None:
     )
     tool = adapt_mcp_tool(manager, "lark", McpToolDescription("calendar_list", None))
 
-    result = tool.executor(limit=2)
+    result = run_tool(tool, limit=2)
 
     assert result.ok is True
     assert result.content == "已找到 2 条日程"
@@ -124,7 +126,7 @@ def test_adapt_mcp_tool_renders_text_and_retains_structured_metadata() -> None:
 def test_adapt_mcp_tool_converts_call_failure_to_safe_error() -> None:
     tool = adapt_mcp_tool(FakeManager(error=RuntimeError("Bearer secret-value")), "lark", McpToolDescription("calendar_list", None))
 
-    result = tool.executor()
+    result = run_tool(tool)
 
     assert result.ok is False
     assert result.error == "MCP 工具调用失败。"

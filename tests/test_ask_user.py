@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from tests.tool_helpers import run_tool
+
 from firstcoder.tools.ask_user import create_ask_user_tool
 
 
 def test_ask_user_returns_question_and_input_flag():
     tool = create_ask_user_tool()
 
-    result = tool.executor(question="请确认是否继续删除？")
+    result = run_tool(tool, question="请确认是否继续删除？")
 
     assert result.ok is True
     assert result.name == "ask_user"
@@ -20,7 +22,7 @@ def test_ask_user_returns_question_and_input_flag():
 def test_ask_user_with_options():
     tool = create_ask_user_tool()
 
-    result = tool.executor(
+    result = run_tool(tool,
         question="选择下一步操作",
         options=["继续", "跳过", "取消"],
     )
@@ -36,7 +38,7 @@ def test_ask_user_with_options():
 def test_ask_user_rejects_empty_question():
     tool = create_ask_user_tool()
 
-    result = tool.executor(question="")
+    result = run_tool(tool, question="")
 
     assert result.ok is False
     assert "question 不能为空" in result.error

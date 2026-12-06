@@ -41,12 +41,29 @@ def token_usage(
     input_tokens: int | None,
     output_tokens: int | None,
     total_tokens: int | None = None,
+    cache_hit_tokens: int | None = None,
+    cache_miss_tokens: int | None = None,
+    cache_write_tokens: int | None = None,
 ) -> TokenUsage | None:
     if total_tokens is None and input_tokens is not None and output_tokens is not None:
         total_tokens = int(input_tokens) + int(output_tokens)
-    if input_tokens is None and output_tokens is None and total_tokens is None:
+    if all(value is None for value in (
+        input_tokens,
+        output_tokens,
+        total_tokens,
+        cache_hit_tokens,
+        cache_miss_tokens,
+        cache_write_tokens,
+    )):
         return None
-    return TokenUsage(input_tokens=input_tokens, output_tokens=output_tokens, total_tokens=total_tokens)
+    return TokenUsage(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        total_tokens=total_tokens,
+        cache_hit_tokens=cache_hit_tokens,
+        cache_miss_tokens=cache_miss_tokens,
+        cache_write_tokens=cache_write_tokens,
+    )
 
 
 def merge_usage(left: TokenUsage | None, right: TokenUsage | None) -> TokenUsage | None:
@@ -56,6 +73,9 @@ def merge_usage(left: TokenUsage | None, right: TokenUsage | None) -> TokenUsage
         right.input_tokens if right.input_tokens is not None else left.input_tokens,
         right.output_tokens if right.output_tokens is not None else left.output_tokens,
         right.total_tokens if right.total_tokens is not None else left.total_tokens,
+        right.cache_hit_tokens if right.cache_hit_tokens is not None else left.cache_hit_tokens,
+        right.cache_miss_tokens if right.cache_miss_tokens is not None else left.cache_miss_tokens,
+        right.cache_write_tokens if right.cache_write_tokens is not None else left.cache_write_tokens,
     )
 
 

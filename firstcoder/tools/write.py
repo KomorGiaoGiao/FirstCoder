@@ -22,14 +22,14 @@ def create_write_tool(root: str | Path, *, access: SandboxAccess | None = None) 
 
         target = sandbox.resolve(path)
         if target.exists() and target.is_dir():
-            return make_error_result("write", f"路径是目录，不能写入文件：{path}")
+            return make_error_result("Write", f"路径是目录，不能写入文件：{path}")
         if target.exists() and not overwrite:
-            return make_error_result("write", f"文件已存在且 overwrite 为 False：{path}")
+            return make_error_result("Write", f"文件已存在且 overwrite 为 False：{path}")
 
         parent = target.parent
         if not parent.exists():
             if not create_dirs:
-                return make_error_result("write", f"父目录不存在：{sandbox.relative(parent)}")
+                return make_error_result("Write", f"父目录不存在：{sandbox.relative(parent)}")
             parent.mkdir(parents=True, exist_ok=True)
 
         created = not target.exists()
@@ -52,7 +52,7 @@ def create_write_tool(root: str | Path, *, access: SandboxAccess | None = None) 
         if diff_unavailable:
             summary += "（原内容不是 UTF-8 文本，无法生成逐行 diff）"
         return make_text_result(
-            "write",
+            "Write",
             format_change_content(summary, diff, no_op=not changed),
             path=relative,
             bytes_written=len(content.encode("utf-8")),
@@ -64,7 +64,7 @@ def create_write_tool(root: str | Path, *, access: SandboxAccess | None = None) 
             diff_unavailable=diff_unavailable,
         )
 
-    tool = tool_from_function(write)
+    tool = tool_from_function(write, name="Write")
     tool.permission = ToolPermissionSpec(
         action=PermissionAction.WRITE_PATH,
         target_arg="path",

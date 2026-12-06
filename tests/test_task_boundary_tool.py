@@ -1,3 +1,5 @@
+
+from tests.tool_helpers import run_tool
 from firstcoder.context.runtime_state import SessionRuntimeState
 from firstcoder.tools.session_registry import create_session_tool_registry
 from firstcoder.tools.task_boundary import create_task_boundary_tool
@@ -23,7 +25,7 @@ def test_task_boundary_tool_schema_is_minimal() -> None:
 def test_task_boundary_tool_does_not_accept_model_supplied_hash() -> None:
     tool = create_task_boundary_tool(SessionRuntimeState(session_id="sess_test"))
 
-    result = tool.executor(
+    result = run_tool(tool,
         decision="new",
         basis_message_id="msg_new",
         task_hash="model_supplied_hash",
@@ -37,8 +39,8 @@ def test_task_boundary_tool_returns_program_generated_candidate_hash() -> None:
     state = SessionRuntimeState(session_id="sess_test", active_task_hash="task_active")
     tool = create_task_boundary_tool(state, required_stable_count=2)
 
-    first = tool.executor(decision="new", basis_message_id="msg_new")
-    second = tool.executor(decision="new", basis_message_id="msg_new")
+    first = run_tool(tool, decision="new", basis_message_id="msg_new")
+    second = run_tool(tool, decision="new", basis_message_id="msg_new")
 
     assert first.ok is True
     assert first.data["candidate_hash"].startswith("task_")
@@ -54,8 +56,8 @@ def test_task_boundary_tool_same_confirms_pending_candidate() -> None:
     state = SessionRuntimeState(session_id="sess_test", active_task_hash="task_active")
     tool = create_task_boundary_tool(state, required_stable_count=2)
 
-    first = tool.executor(decision="new", basis_message_id="msg_new")
-    same = tool.executor(decision="same", basis_message_id="msg_same")
+    first = run_tool(tool, decision="new", basis_message_id="msg_new")
+    same = run_tool(tool, decision="same", basis_message_id="msg_same")
 
     assert same.ok is True
     assert same.data["candidate_hash"] == first.data["candidate_hash"]
@@ -69,7 +71,7 @@ def test_task_boundary_tool_same_confirms_pending_candidate() -> None:
 def test_task_boundary_tool_rejects_invalid_decision() -> None:
     tool = create_task_boundary_tool(SessionRuntimeState(session_id="sess_test"))
 
-    result = tool.executor(decision="maybe", basis_message_id="msg_1")
+    result = run_tool(tool, decision="maybe", basis_message_id="msg_1")
 
     assert result.ok is False
     assert "decision 必须是 same、new 或 uncertain" in result.content

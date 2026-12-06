@@ -33,15 +33,15 @@ def test_build_system_prompt_inputs_uses_permission_policy_without_tool_schema()
         agents_md="项目规则",
         provider_name="fake",
         provider_model="fake-model",
-        permission_policy={"write": "allow"},
+        permission_policy={"Write": "allow"},
     )
     content = SystemPromptBuilder().build(inputs).messages[0].content
 
     assert "项目规则" in content
     assert "Available tools" not in content
     assert '"model": "fake-model"' in content
-    assert '"write": "allow"' in content
-    assert inputs.permission_policy["shell"] == DEFAULT_PERMISSION_POLICY["shell"]
+    assert '"Write": "allow"' in content
+    assert inputs.permission_policy["Bash"] == DEFAULT_PERMISSION_POLICY["Bash"]
 
 
 def test_system_prompt_guides_incremental_task_plan_updates() -> None:
@@ -53,8 +53,8 @@ def test_system_prompt_guides_incremental_task_plan_updates() -> None:
     )
     content = SystemPromptBuilder().build(inputs).messages[0].content
 
-    assert "Use the Current TaskPlan snapshot attached to each main request" in content
-    assert "Call task_list only when that snapshot is missing or a write reports a revision conflict." in content
+    assert "Successful task_create, task_update, task_revise, and task_list results include the full TaskPlan and revision." in content
+    assert "Call task_list only when no complete plan is visible or a write reports a revision conflict." in content
     assert "Start with task_list to read the authoritative plan and its revision." not in content
     assert "Use task_create only to create a plan or append new tasks." in content
     assert "Use start_new_plan=true only for an independent new request after every current task is terminal." in content

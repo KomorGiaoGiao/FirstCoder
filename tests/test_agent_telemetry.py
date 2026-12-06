@@ -57,19 +57,19 @@ def test_turn_telemetry_aggregates_retries_repeated_calls_mutation_and_validatio
     telemetry.observe_provider_retry(ProviderErrorKind.NETWORK_ERROR)
 
     telemetry.observe_tool_result(
-        ToolCall(id="write", name="write", arguments={"path": "README.md", "content": "ok"}),
-        ToolResult(name="write", ok=True, content="written"),
+        ToolCall(id="Write", name="Write", arguments={"path": "README.md", "content": "ok"}),
+        ToolResult(name="Write", ok=True, content="written"),
         elapsed_seconds=2.5,
     )
     failed_validation = ToolResult(
-        name="shell",
+        name="Bash",
         ok=False,
         content="1 failed",
         error="exit 1",
     )
     validation_call = ToolCall(
         id="test-1",
-        name="shell",
+        name="Bash",
         arguments={"command": "pytest -q"},
     )
     telemetry.observe_tool_result(validation_call, failed_validation, elapsed_seconds=4.0)

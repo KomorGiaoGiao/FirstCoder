@@ -1,3 +1,5 @@
+
+from tests.tool_helpers import run_tool
 from dataclasses import dataclass, field
 from pathlib import Path
 import threading
@@ -84,12 +86,12 @@ def test_factory_connects_mcp_once_and_merges_discovered_tools(tmp_path: Path) -
     )
 
     assert manager.connect_calls == 1
-    assert "write" in [tool.name for tool in app.current_session.session.tool_registry.tools()]
+    assert "Write" in [tool.name for tool in app.current_session.session.tool_registry.tools()]
     assert "mcp__demo__ping" in [tool.name for tool in app.current_session.session.tool_registry.tools()]
     assert "mcp_tool_search" in app.current_session.session.tool_registry.names()
     search = app.current_session.session.tool_registry.get("mcp_tool_search")
     assert search is not None
-    result = search.executor(query="ping demo")
+    result = run_tool(search, query="ping demo")
     assert result.data["mcp_tool_search"]["activated_tools"] == ["mcp__demo__ping"]
     assert "/mcp list" in app.command_handler.handle("/help").output
 
@@ -103,7 +105,7 @@ def test_factory_keeps_builtin_tools_when_mcp_connection_fails(tmp_path: Path) -
         mcp_manager_factory=lambda configs: manager,
     )
 
-    assert "write" in [tool.name for tool in app.current_session.session.tool_registry.tools()]
+    assert "Write" in [tool.name for tool in app.current_session.session.tool_registry.tools()]
     assert "mcp__demo__ping" not in [tool.name for tool in app.current_session.session.tool_registry.tools()]
     assert "mcp_tool_search" not in app.current_session.session.tool_registry.names()
 
@@ -552,10 +554,10 @@ def test_create_firstcoder_app_can_use_default_builtin_tools(tmp_path: Path) -> 
 
     assert app.chat_runner.tools
     names = [tool.name for tool in app.chat_runner.tools or []]
-    assert "write" in names
-    assert "edit" in names
-    assert "apply_patch" in names
-    assert "shell" in names
+    assert "Write" in names
+    assert "Edit" in names
+    assert "apply_patch" not in names
+    assert "Bash" in names
     assert "fetch" in names
     assert "web_search" in names
 
@@ -582,9 +584,9 @@ def test_factory_background_controls_remain_session_scoped(tmp_path: Path) -> No
     release = threading.Event()
     try:
         manager.start(
-            lambda: (started.set(), release.wait(5), make_text_result("shell", "done"))[2],
+            lambda: (started.set(), release.wait(5), make_text_result("Bash", "done"))[2],
             session_id=session_a.session_id,
-            tool_name="shell",
+            tool_name="Bash",
         )
         assert started.wait(timeout=5) is True
 
@@ -645,7 +647,7 @@ def test_create_firstcoder_app_persists_permission_grants(tmp_path: Path) -> Non
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -676,7 +678,7 @@ def test_create_firstcoder_app_persists_permission_grants(tmp_path: Path) -> Non
         session_id="sess_second",
         tools=[create_write_tool(tmp_path)],
     )
-    result = second.chat_runner.current_session.session.execute_tool_call(ToolCall(id="call_write_again", name="write", arguments={"path": "README.md", "content": "again"}))
+    result = second.chat_runner.current_session.session.execute_tool_call(ToolCall(id="call_write_again", name="Write", arguments={"path": "README.md", "content": "again"}))
 
     assert result.ok is True
     assert result.data.get("request_type") != "permission_confirmation"

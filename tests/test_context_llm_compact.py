@@ -90,7 +90,7 @@ def _tool_transaction_view() -> SessionView:
                 content="",
                 metadata={
                     "tool_call_id": "call_1",
-                    "tool_name": "shell",
+                    "tool_name": "Bash",
                     "arguments": {"command": "pytest -q"},
                 },
             )
@@ -106,7 +106,7 @@ def _tool_transaction_view() -> SessionView:
                 message_id="msg_tool",
                 kind="tool_result",
                 content="3 passed",
-                metadata={"tool_call_id": "call_1", "tool_name": "shell", "ok": True},
+                metadata={"tool_call_id": "call_1", "tool_name": "Bash", "ok": True},
             )
         ],
     )
@@ -640,7 +640,7 @@ def test_l4_rejects_checkpoint_tail_that_starts_with_tool_result(tmp_path: Path)
                         content="",
                         metadata={
                             "tool_call_id": "call_1",
-                            "tool_name": "shell",
+                            "tool_name": "Bash",
                             "arguments": {"command": "git status"},
                         },
                     )
@@ -656,7 +656,7 @@ def test_l4_rejects_checkpoint_tail_that_starts_with_tool_result(tmp_path: Path)
                         message_id="msg_tool",
                         kind="tool_result",
                         content="git status output",
-                        metadata={"tool_call_id": "call_1", "tool_name": "shell"},
+                        metadata={"tool_call_id": "call_1", "tool_name": "Bash"},
                     )
                 ],
             ),

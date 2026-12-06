@@ -95,11 +95,11 @@ def test_bypass_mode_lets_existing_tools_access_outside_project(tmp_path) -> Non
         sandbox_access=access,
     )
 
-    confirmation = session.tool_registry.execute("view", {"path": str(outside)})
+    confirmation = session.tool_registry.execute("Read", {"path": str(outside)})
     session.set_permission_mode(PermissionMode.BYPASS)
-    allowed = session.tool_registry.execute("view", {"path": str(outside)})
+    allowed = session.tool_registry.execute("Read", {"path": str(outside)})
     session.set_permission_mode(PermissionMode.STANDARD)
-    confirmation_again = session.tool_registry.execute("view", {"path": str(outside)})
+    confirmation_again = session.tool_registry.execute("Read", {"path": str(outside)})
 
     assert confirmation.ok is True
     assert confirmation.data["requires_user_input"] is True

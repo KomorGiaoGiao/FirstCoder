@@ -9,7 +9,7 @@ from firstcoder.utils.subprocess import CommandResult
 from firstcoder.utils.sandbox import PathSandbox
 from firstcoder.tools import grep as grep_module
 from firstcoder.tools import create_builtin_registry
-from firstcoder.tools.permission_registry import PermissionAwareToolRegistry
+from tests.tool_helpers import permissioned_registry
 
 
 def _completed(args, returncode=0, stdout="", stderr=""):
@@ -21,6 +21,7 @@ def test_tree_shows_directory_structure(tmp_path):
     (tmp_path / "src" / "app.py").write_text("print('hi')", encoding="utf-8")
     (tmp_path / "README.md").write_text("# readme", encoding="utf-8")
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
     result = registry.execute("tree", {"max_depth": 2})
 
@@ -32,6 +33,7 @@ def test_tree_shows_directory_structure(tmp_path):
 
 def test_tree_rejects_non_positive_limits(tmp_path):
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
     depth_result = registry.execute("tree", {"max_depth": 0})
     entries_result = registry.execute("tree", {"max_entries": 0})
@@ -44,6 +46,7 @@ def test_tree_rejects_non_positive_limits(tmp_path):
 
 def test_tree_rejects_paths_outside_root(tmp_path):
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
     result = registry.execute("tree", {"path": ".."})
 
@@ -56,8 +59,9 @@ def test_ls_returns_sorted_entries_and_respects_max_entries(tmp_path):
     (tmp_path / "alpha.txt").write_text("a", encoding="utf-8")
     (tmp_path / "src").mkdir()
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("ls", {"max_entries": 2})
+    result = registry.execute("ListDir", {"max_entries": 2})
 
     assert result.ok is True
     assert [entry["path"] for entry in result.data["entries"]] == ["alpha.txt", "src"]
@@ -66,8 +70,9 @@ def test_ls_returns_sorted_entries_and_respects_max_entries(tmp_path):
 
 def test_ls_rejects_non_positive_max_entries(tmp_path):
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("ls", {"max_entries": 0})
+    result = registry.execute("ListDir", {"max_entries": 0})
 
     assert result.ok is False
     assert result.error == "max_entries 必须大于 0"
@@ -77,8 +82,9 @@ def test_view_reads_utf8_text_inside_root(tmp_path):
     target = tmp_path / "README.md"
     target.write_text("第一行\n第二行\n第三行\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("view", {"path": "README.md", "offset": 1, "limit": 1})
+    result = registry.execute("Read", {"path": "README.md", "offset": 1, "limit": 1})
 
     assert result.ok is True
     assert result.content == "2: 第二行"
@@ -91,8 +97,9 @@ def test_view_reports_empty_range_when_offset_is_past_end(tmp_path):
     target = tmp_path / "README.md"
     target.write_text("第一行\n第二行\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("view", {"path": "README.md", "offset": 10, "limit": 5})
+    result = registry.execute("Read", {"path": "README.md", "offset": 10, "limit": 5})
 
     assert result.ok is True
     assert result.content == "没有可显示内容。"
@@ -105,8 +112,9 @@ def test_tools_reject_paths_outside_root(tmp_path):
     outside = tmp_path.parent / "outside.txt"
     outside.write_text("secret", encoding="utf-8")
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("view", {"path": "../outside.txt"})
+    result = registry.execute("Read", {"path": "../outside.txt"})
 
     assert result.ok is False
     assert "超出项目目录" in result.error
@@ -116,12 +124,13 @@ def test_sensitive_file_read_requires_permission_confirmation(tmp_path):
     secret = tmp_path / "private.key"
     secret.write_text("PRIVATE_KEY=secret\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path)
-    permissioned = PermissionAwareToolRegistry(
+    registry.activate(["tree", "read_multi", "git_log"])
+    permissioned = permissioned_registry(
         registry,
         create_project_permission_manager(tmp_path, mode=PermissionMode.STANDARD),
     )
 
-    result = permissioned.execute("view", {"path": "private.key"})
+    result = permissioned.execute("Read", {"path": "private.key"})
 
     assert result.ok is True
     assert result.data["requires_user_input"] is True
@@ -135,7 +144,8 @@ def test_read_multi_checks_all_requested_paths_before_reading(tmp_path):
     safe.write_text("safe\n", encoding="utf-8")
     secret.write_text("PRIVATE_KEY=secret\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path)
-    permissioned = PermissionAwareToolRegistry(
+    registry.activate(["tree", "read_multi", "git_log"])
+    permissioned = permissioned_registry(
         registry,
         create_project_permission_manager(tmp_path, mode=PermissionMode.STANDARD),
     )
@@ -152,8 +162,9 @@ def test_grep_finds_matching_lines(tmp_path):
     source = tmp_path / "firstcoder.py"
     source.write_text("alpha\nFirstCoder agent\nbeta\n", encoding="utf-8")
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("grep", {"pattern": "firstcoder", "include": "*.py"})
+    result = registry.execute("Grep", {"pattern": "firstcoder", "include": "*.py"})
 
     assert result.ok is True
     assert result.data["results"][0]["path"] == "firstcoder.py"
@@ -181,8 +192,9 @@ def test_grep_with_rg_filters_sensitive_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("SEARCH_API_KEY", "secret")
     monkeypatch.setenv("FIRSTCODER_VISIBLE_TEST_FLAG", "visible")
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("grep", {"pattern": "firstcoder", "include": "*.py"})
+    result = registry.execute("Grep", {"pattern": "firstcoder", "include": "*.py"})
 
     assert result.ok is True
     assert "SEARCH_API_KEY" not in captured["env"]
@@ -195,8 +207,9 @@ def test_grep_falls_back_to_python_when_rg_is_missing(tmp_path, monkeypatch):
     source.write_text("alpha\nFirstCoder agent\nbeta\n", encoding="utf-8")
     monkeypatch.setattr(grep_module.shutil, "which", lambda _name: None)
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("grep", {"pattern": "firstcoder", "include": "*.py"})
+    result = registry.execute("Grep", {"pattern": "firstcoder", "include": "*.py"})
 
     assert result.ok is True
     assert result.data["engine"] == "python"
@@ -206,8 +219,9 @@ def test_grep_falls_back_to_python_when_rg_is_missing(tmp_path, monkeypatch):
 
 def test_grep_rejects_non_positive_max_results(tmp_path):
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("grep", {"pattern": "x", "max_results": 0})
+    result = registry.execute("Grep", {"pattern": "x", "max_results": 0})
 
     assert result.ok is False
     assert result.error == "max_results 必须大于 0"
@@ -229,8 +243,9 @@ def test_glob_finds_matching_paths(tmp_path):
     (tmp_path / "firstcoder" / "app.py").write_text("print('hi')", encoding="utf-8")
     (tmp_path / "README.md").write_text("# readme", encoding="utf-8")
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("glob", {"pattern": "**/*.py"})
+    result = registry.execute("Glob", {"pattern": "**/*.py"})
 
     assert result.ok is True
     assert result.data["matches"] == ["firstcoder/app.py"]
@@ -241,8 +256,9 @@ def test_glob_respects_max_results_after_sorting(tmp_path):
     (tmp_path / "a.py").write_text("a", encoding="utf-8")
     (tmp_path / "b.py").write_text("b", encoding="utf-8")
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("glob", {"pattern": "*.py", "max_results": 2})
+    result = registry.execute("Glob", {"pattern": "*.py", "max_results": 2})
 
     assert result.ok is True
     assert result.data["matches"] == ["a.py", "b.py"]
@@ -251,8 +267,9 @@ def test_glob_respects_max_results_after_sorting(tmp_path):
 
 def test_glob_rejects_non_positive_max_results(tmp_path):
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
-    result = registry.execute("glob", {"pattern": "*.py", "max_results": 0})
+    result = registry.execute("Glob", {"pattern": "*.py", "max_results": 0})
 
     assert result.ok is False
     assert result.error == "max_results 必须大于 0"
@@ -268,6 +285,7 @@ def test_git_status_reports_worktree_status(tmp_path, monkeypatch):
 
     monkeypatch.setattr(git_utils, "run_git", fake_run_git)
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
     result = registry.execute("git_status")
 
@@ -283,6 +301,7 @@ def test_git_status_returns_error_outside_git_repo(tmp_path, monkeypatch):
         lambda _sandbox, args: _completed(args, returncode=1, stderr="not a git repo"),
     )
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
     result = registry.execute("git_status")
 
@@ -302,6 +321,7 @@ def test_git_diff_reports_changes(tmp_path, monkeypatch):
 
     monkeypatch.setattr(git_utils, "run_git", fake_run_git)
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
     result = registry.execute("git_diff", {"path": "README.md"})
 
@@ -318,6 +338,7 @@ def test_git_diff_returns_error_outside_git_repo(tmp_path, monkeypatch):
         lambda _sandbox, args: _completed(args, returncode=1, stderr="not a git repo"),
     )
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
     result = registry.execute("git_diff")
 
@@ -335,6 +356,7 @@ def test_git_diff_truncates_large_diff(tmp_path, monkeypatch):
 
     monkeypatch.setattr(git_utils, "run_git", fake_run_git)
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
     result = registry.execute("git_diff", {"max_chars": 3})
 
@@ -345,6 +367,7 @@ def test_git_diff_truncates_large_diff(tmp_path, monkeypatch):
 
 def test_git_diff_rejects_path_outside_root(tmp_path):
     registry = create_builtin_registry(tmp_path)
+    registry.activate(["tree", "read_multi", "git_log"])
 
     result = registry.execute("git_diff", {"path": "../outside.txt"})
 

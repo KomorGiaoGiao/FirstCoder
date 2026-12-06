@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, Literal
 
+from firstcoder.context.cache_audit import CacheAuditRecorder
 from firstcoder.context.checkpoint import Checkpoint, CheckpointIndex, checkpoint_summary_content
 from firstcoder.context.events import SessionEvent
 from firstcoder.context.identity import new_event_id, stable_json_hash
@@ -14,6 +15,7 @@ from firstcoder.context.runtime_state import SessionRuntimeState, auto_compact_c
 from firstcoder.context.store import JsonlSessionStore
 from firstcoder.context.tool_sequence import InvalidToolCallSequenceError, validate_tool_call_sequence
 from firstcoder.context.versions import CHECKPOINT_STRATEGY_VERSION
+from firstcoder.planning.snapshot import format_task_plan_snapshot
 
 CompactMode = Literal["auto", "manual"]
 
@@ -78,6 +80,8 @@ class LlmCompactRequest:
     mode: CompactMode = "auto"
     expected_source_fingerprint: str | None = None
     summary_mode: str = "default"
+    cache_audit: CacheAuditRecorder | None = None
+    current_turn: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +146,8 @@ class LlmCompactService:
                     self.summarizer,
                     source_messages,
                     summary_mode=request.summary_mode,
+                    cache_audit=request.cache_audit,
+                    current_turn=request.current_turn,
                 )
                 _validate_summary_boundary(
                     summary,
@@ -350,6 +356,24 @@ def _candidate_checkpoint(
     source_fingerprint: str,
     retry_count: int,
 ) -> Checkpoint:
+    metadata = {
+        "created_by": "l4_llm_compact",
+        "summary_prompt_scope": "conversation_history_only",
+        "retry_count": retry_count,
+        "base_checkpoint_id": source.base_checkpoint_id,
+        "source_message_ids": [message.id for message in source.messages],
+    }
+    if view.task_plan is not None:
+        # 将当时的清单和历史位置一起冻结；后续请求只追加新历史，不移动或重写这份快照。
+        metadata["task_plan_snapshot"] = {
+            "revision": view.task_plan.revision,
+            "after_message_id": source.tail_message_ids[-1],
+            "content": (
+                "[Current TaskPlan snapshot]\n"
+                "Runtime state preserved after context compaction, not a new user task.\n"
+                + format_task_plan_snapshot(view.task_plan)
+            ),
+        }
     return Checkpoint(
         id="",
         session_id=view.session_id,
@@ -358,13 +382,7 @@ def _candidate_checkpoint(
         covered_until_message_id=summary.covered_until_message_id,
         source_fingerprint=source_fingerprint,
         sequence=max((checkpoint.sequence for checkpoint in view.checkpoints), default=0) + 1,
-        metadata={
-            "created_by": "l4_llm_compact",
-            "summary_prompt_scope": "conversation_history_only",
-            "retry_count": retry_count,
-            "base_checkpoint_id": source.base_checkpoint_id,
-            "source_message_ids": [message.id for message in source.messages],
-        },
+        metadata=metadata,
     )
 
 
@@ -389,8 +407,19 @@ def _summarize(
     messages: list[AgentMessage],
     *,
     summary_mode: str,
+    cache_audit: CacheAuditRecorder | None = None,
+    current_turn: int = 0,
 ) -> LlmCompactSummary:
-    summary = summarizer.summarize(messages, summary_mode=summary_mode)
+    audited = getattr(summarizer, "summarize_with_audit", None)
+    if cache_audit is not None and callable(audited):
+        summary = audited(
+            messages,
+            summary_mode=summary_mode,
+            cache_audit=cache_audit,
+            current_turn=current_turn,
+        )
+    else:
+        summary = summarizer.summarize(messages, summary_mode=summary_mode)
     return LlmCompactSummary(
         summary=normalize_coding_handoff(summary.summary),
         tail_start_message_id=summary.tail_start_message_id,

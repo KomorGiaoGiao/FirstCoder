@@ -1103,7 +1103,7 @@ class FakePermissionWaitingRunner(FakeChatRunner):
                 "target": "README.md",
                 "reason": "写入文件需要用户确认。",
                 "prewrite_review": {
-                    "tool_name": "edit",
+                    "tool_name": "Edit",
                     "files": [
                         {
                             "path": "README.md",
@@ -1446,13 +1446,13 @@ async def test_firstcoder_app_resume_picker_replays_selected_session_history(tmp
     writer_one.append_session_created(title="第一个")
     writer_one.append_user_message("旧问题")
     writer_one.append_assistant_response(ChatResponse(provider="fake", model="fake", content="旧回答"))
-    tool_call = ToolCall(id="call_resume", name="grep", arguments={"pattern": "needle"})
+    tool_call = ToolCall(id="call_resume", name="Grep", arguments={"pattern": "needle"})
     writer_one.append_assistant_response(
         ChatResponse(provider="fake", model="fake", content="", tool_calls=[tool_call])
     )
     writer_one.append_tool_result(
         tool_call=tool_call,
-        result=ToolResult(name="grep", ok=True, content="result " + "x" * 300),
+        result=ToolResult(name="Grep", ok=True, content="result " + "x" * 300),
     )
     writer_two = SessionEventWriter(store=store, session_id="sess_two")
     writer_two.append_session_created(title="第二个")
@@ -1485,8 +1485,8 @@ async def test_firstcoder_app_resume_picker_replays_selected_session_history(tmp
     assert state.session.session_id == "sess_one"
     assert "旧问题" in output_text
     assert any(entry.body == "旧回答" for entry in app.transcript.entries)
-    assert any(entry.label == "tool grep running" for entry in app.transcript.entries)
-    assert any(entry.label == "tool grep success" for entry in app.transcript.entries)
+    assert any(entry.label == "tool Grep running" for entry in app.transcript.entries)
+    assert any(entry.label == "tool Grep success" for entry in app.transcript.entries)
     assert "x" * 300 not in output_text
     assert markdown_rendered
     assert "Select a session" not in output_text
@@ -2433,12 +2433,12 @@ def test_firstcoder_app_stops_post_tool_animation_when_next_tool_starts(monkeypa
             result=ToolResult(name="echo", ok=True, content="hello"),
         )
     )
-    runner.tool_event_handler(ToolExecutionEvent(kind="started", tool_call=ToolCall(id="call_ls", name="ls", arguments={})))
+    runner.tool_event_handler(ToolExecutionEvent(kind="started", tool_call=ToolCall(id="call_ls", name="ListDir", arguments={})))
     app._restore_tool_event_handler(previous_handler)
 
     assert timer.stopped is True
     assert app._working_timer is None
-    assert activity.updates[-1].startswith("running [=   ] · ls")
+    assert activity.updates[-1].startswith("running [=   ] · ListDir")
     assert activity.updates[-1].rstrip().endswith("0.0s · 1 tool")
 
 
@@ -2459,8 +2459,8 @@ def test_firstcoder_app_activity_line_summarizes_parallel_tool_events(monkeypatc
     monkeypatch.setattr(app, "set_interval", lambda *args, **kwargs: timer)
 
     previous_handler = app._install_tool_event_handler()
-    runner.tool_event_handler(ToolExecutionEvent(kind="started", tool_call=ToolCall(id="call_view_1", name="view", arguments={})))
-    runner.tool_event_handler(ToolExecutionEvent(kind="started", tool_call=ToolCall(id="call_view_2", name="view", arguments={})))
+    runner.tool_event_handler(ToolExecutionEvent(kind="started", tool_call=ToolCall(id="call_view_1", name="Read", arguments={})))
+    runner.tool_event_handler(ToolExecutionEvent(kind="started", tool_call=ToolCall(id="call_view_2", name="Read", arguments={})))
     app._restore_tool_event_handler(previous_handler)
 
     assert activity.updates[-1].startswith("running [=   ] · 2 tools running")
@@ -2905,7 +2905,7 @@ def test_firstcoder_app_starts_new_stream_block_after_tool_event(monkeypatch) ->
 def test_permission_requested_tool_event_uses_permission_style() -> None:
     event = ToolExecutionEvent(
         kind="permission_requested",
-        tool_call=ToolCall(id="call_write", name="apply_patch", arguments={}),
+        tool_call=ToolCall(id="call_write", name="Edit", arguments={}),
     )
 
     assert tool_event_entry_kind(event) == TuiEntryKind.PERMISSION
@@ -2916,7 +2916,7 @@ def test_permission_requested_tool_event_uses_permission_style() -> None:
             TuiTranscriptEntry(
                 id=1,
                 kind=TuiEntryKind.PERMISSION,
-                body="apply_patch wants to edit firstcoder/app/tui.py",
+                body="Edit wants to edit firstcoder/app/tui.py",
                 label="permission requested",
                 status="permission_requested",
             )
@@ -2941,9 +2941,9 @@ def test_firstcoder_app_renders_bypass_prewrite_review_without_permission_prompt
     runner.tool_event_handler(
         ToolExecutionEvent(
             kind="prewrite_review",
-            tool_call=ToolCall(id="call_write", name="write", arguments={}),
+            tool_call=ToolCall(id="call_write", name="Write", arguments={}),
             prewrite_review={
-                "tool_name": "write",
+                "tool_name": "Write",
                 "summary": {"created_files": 1, "modified_files": 0, "deleted_files": 0, "added_lines": 1, "removed_lines": 0},
                 "files": [
                     {

@@ -32,11 +32,11 @@ def create_task_list_tool(service: TaskPlanService) -> Tool:
 
     parameters = object_schema({})
     parameters["additionalProperties"] = False
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="task_list",
             description="Read the authoritative task-plan revision, snapshot, and derived projection.",
             parameters=parameters,
         ),
-        executor=task_list,
+        function=task_list,
     )

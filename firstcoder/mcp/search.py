@@ -58,7 +58,7 @@ def create_mcp_tool_search(entries: tuple[McpSearchEntry, ...]) -> Tool:
             data={"mcp_tool_search": {"activated_tools": activated}},
         )
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name=MCP_TOOL_SEARCH_NAME,
             description=(
@@ -77,7 +77,7 @@ def create_mcp_tool_search(entries: tuple[McpSearchEntry, ...]) -> Tool:
                 "additionalProperties": False,
             },
         ),
-        executor=execute,
+        function=execute,
     )
 
 

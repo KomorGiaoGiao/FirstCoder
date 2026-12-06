@@ -8,6 +8,7 @@ from enum import StrEnum
 from typing import Literal, Protocol
 
 from firstcoder.context.checkpoint import Checkpoint
+from firstcoder.context.cache_audit import CacheAuditRecorder
 from firstcoder.context.compaction import CompactionEvent, CompactionPipeline, CompactionRequest, CompactionResult
 from firstcoder.context.context_builder import InvalidCheckpointBoundaryError
 from firstcoder.context.fallback import CompactFallbackPolicy, FallbackStep
@@ -62,6 +63,7 @@ class ContextCompactRequest:
     mode: ContextCompactMode | str = ContextCompactMode.AUTO
     current_turn: int = 0
     target_tokens: int | None = None
+    cache_audit: CacheAuditRecorder | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +228,8 @@ class ContextWindowManager:
                     request.runtime_state.consumed_tool_result_part_ids
                 ),
                 mode=mode.value,
+                cache_audit=request.cache_audit,
+                current_turn=request.current_turn,
             ),
             target_tokens=target_tokens,
         )
@@ -410,6 +414,8 @@ class ContextWindowManager:
                     ),
                     mode=mode.value,
                     summary_mode="stronger",
+                    cache_audit=request.cache_audit,
+                    current_turn=request.current_turn,
                 ),
                 target_tokens=target_tokens,
             )

@@ -10,7 +10,7 @@ from typing import Protocol
 from firstcoder.agent.loop_limits import AgentLoopLimits
 from firstcoder.agent.processes import ProcessManager
 from firstcoder.agent.runtime_capabilities import AgentRuntimeCapabilities
-from firstcoder.app.commands import ContextCommandHandler
+from firstcoder.app.commands import CacheAuditCommandHandler, ContextCommandHandler
 from firstcoder.app.help_commands import HelpCommandHandler
 from firstcoder.app.mcp_commands import McpCommandHandler
 from firstcoder.app.model_commands import ModelCommandHandler, ModelState
@@ -286,6 +286,7 @@ def create_firstcoder_app(
             McpCommandHandler(mcp_manager),
             ModelCommandHandler(model_switcher),
             session_handler,
+            CacheAuditCommandHandler(session=current),
             context_handler,
             permission_handler,
             skill_handler,

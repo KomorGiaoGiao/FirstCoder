@@ -24,6 +24,7 @@ class ContextBuilder:
     - system prefix 由 AgentSession 传入。
     - 如果有 checkpoint，先插入一条“旧历史摘要”。
     - 再保留 checkpoint tail 之后的真实消息。
+    - 压缩时保存的任务清单留在当时的历史位置，后续消息追加在它之后。
     - 最后校验 tool_call/tool_result 序列，避免 provider 拒绝请求。
     """
 
@@ -47,6 +48,7 @@ class ContextBuilder:
         # provider 对 tool calling 序列很严格：assistant tool_call 后必须紧跟对应 tool result。
         # 压缩/checkpoint 不能把这个配对切断。
         validate_tool_call_sequence(tail_messages)
+        pinned_plan = _checkpoint_task_plan_snapshot(active_checkpoint, tail_messages)
         if _has_trimmed_text(tail_messages):
             # One aggregate marker keeps the provider informed without adding a
             # synthetic message for each forgotten part or splitting a tool
@@ -61,6 +63,9 @@ class ContextBuilder:
                 store_root=store_root,
             )
             messages.extend(projected)
+            if pinned_plan is not None and message.id == pinned_plan[0]:
+                # 使用 user 角色，避免 Anthropic 将尾部状态重新合并到开头的 system 字段。
+                messages.append(ChatMessage(role="user", content=pinned_plan[1]))
         return messages
 
     def projected_tool_result_part_ids(self, view: SessionView) -> tuple[str, ...]:
@@ -141,6 +146,28 @@ class ContextBuilder:
         return []
 
 
+def _checkpoint_task_plan_snapshot(
+    checkpoint: Checkpoint | None,
+    tail_messages: list[AgentMessage],
+) -> tuple[str, str] | None:
+    if checkpoint is None:
+        return None
+    snapshot = (checkpoint.metadata or {}).get("task_plan_snapshot")
+    if snapshot is None:
+        return None
+    if not isinstance(snapshot, dict):
+        raise InvalidCheckpointBoundaryError("checkpoint task-plan snapshot must be an object")
+    anchor = snapshot.get("after_message_id")
+    content = snapshot.get("content")
+    if not isinstance(anchor, str) or not isinstance(content, str) or not content.strip():
+        raise InvalidCheckpointBoundaryError("checkpoint task-plan snapshot is missing its content or history anchor")
+    for index, message in enumerate(tail_messages):
+        if message.id == anchor:
+            validate_tool_call_sequence(tail_messages[:index + 1])
+            return anchor, content
+    raise InvalidCheckpointBoundaryError("checkpoint task-plan snapshot history anchor is outside the effective tail")
+
+
 def _project_assistant_message(
     message: AgentMessage,
     *,
@@ -158,7 +185,10 @@ def _project_assistant_message(
         for part in message.parts
         if part.kind == "tool_call"
     ]
-    return ChatMessage(role="assistant", content="\n".join(text_parts), tool_calls=tool_calls)
+    diagnostics = message.metadata.get("diagnostics", {})
+    reasoning = diagnostics.get("reasoning") if isinstance(diagnostics, dict) else None
+    return ChatMessage(role="assistant", content="\n".join(text_parts), tool_calls=tool_calls,
+                       reasoning_content=reasoning if isinstance(reasoning, str) else None)
 
 
 def _project_tool_part(part: MessagePart) -> ChatMessage:

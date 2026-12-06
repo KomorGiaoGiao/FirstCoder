@@ -201,7 +201,7 @@ def test_l2_route_result_with_raw_backing_survives_rebuild_without_l4(tmp_path: 
                 message_id="msg_tool",
                 kind="tool_result",
                 content="\n".join(f"firstcoder/context.py:{line}: def function_{line}(): pass" for line in range(1, 160)),
-                metadata={"tool_name": "grep", "tool_call_id": "call_1", "ok": True, "data": {}},
+                metadata={"tool_name": "Grep", "tool_call_id": "call_1", "ok": True, "data": {}},
             )
         ],
     )
@@ -252,7 +252,7 @@ def test_store_and_compaction_pipeline_share_data_root(tmp_path: Path) -> None:
                 message_id="msg_tool",
                 kind="tool_result",
                 content="\n".join(f"firstcoder/context.py:{line}: def function_{line}(): pass" for line in range(1, 160)),
-                metadata={"tool_name": "grep", "tool_call_id": "call_1", "ok": True, "data": {}},
+                metadata={"tool_name": "Grep", "tool_call_id": "call_1", "ok": True, "data": {}},
             )
         ],
     )

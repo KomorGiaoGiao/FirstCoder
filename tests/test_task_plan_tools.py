@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.tool_helpers import run_tool
+
 import pytest
 
 from firstcoder.context.store import JsonlSessionStore
@@ -65,20 +67,20 @@ def test_task_plan_tool_schemas_are_incremental_and_exact(tmp_path) -> None:
 
 def test_task_plan_tools_return_normalized_mutations_and_current_state(tmp_path) -> None:
     tools = _tools(tmp_path)
-    created = tools["task_create"].executor(
+    created = run_tool(tools["task_create"],
         mode="linear",
         expected_revision=0,
         tasks=[{"id": "inspect", "content": "Inspect"}],
     )
-    updated = tools["task_update"].executor(
+    updated = run_tool(tools["task_update"],
         expected_revision=1,
         updates=[{"id": "inspect", "owner": "main", "status": "in_progress"}],
     )
-    revised = tools["task_revise"].executor(
+    revised = run_tool(tools["task_revise"],
         expected_revision=2,
         revisions=[{"id": "inspect", "content": "Inspect carefully"}],
     )
-    listed = tools["task_list"].executor()
+    listed = run_tool(tools["task_list"])
 
     assert created.ok and created.data["revision"] == 1
     assert created.data["changes"][0]["order"] == 0
@@ -91,7 +93,7 @@ def test_task_plan_tools_return_normalized_mutations_and_current_state(tmp_path)
 
 
 def test_task_list_without_plan_returns_explicit_empty_state(tmp_path) -> None:
-    result = _tools(tmp_path)["task_list"].executor()
+    result = run_tool(_tools(tmp_path)["task_list"])
 
     assert result.ok is True
     assert result.data == {"revision": 0, "plan": None, "projection": None}
@@ -99,13 +101,13 @@ def test_task_list_without_plan_returns_explicit_empty_state(tmp_path) -> None:
 
 def test_revision_conflict_is_recoverable_and_actionable(tmp_path) -> None:
     tools = _tools(tmp_path)
-    tools["task_create"].executor(
+    run_tool(tools["task_create"],
         mode="linear",
         expected_revision=0,
         tasks=[{"id": "work", "content": "Work"}],
     )
 
-    result = tools["task_update"].executor(
+    result = run_tool(tools["task_update"],
         expected_revision=0,
         updates=[{"id": "work", "status": "in_progress"}],
     )
@@ -119,7 +121,7 @@ def test_revision_conflict_is_recoverable_and_actionable(tmp_path) -> None:
 def test_validation_errors_are_recoverable_and_do_not_retry(tmp_path, tool_name: str) -> None:
     tools = _tools(tmp_path)
     if tool_name != "task_create":
-        tools["task_create"].executor(
+        run_tool(tools["task_create"],
             mode="dag",
             expected_revision=0,
             tasks=[{"id": "work", "content": "Work"}],
@@ -140,7 +142,7 @@ def test_validation_errors_are_recoverable_and_do_not_retry(tmp_path, tool_name:
         },
     }[tool_name]
 
-    result = tools[tool_name].executor(**arguments)
+    result = run_tool(tools[tool_name], **arguments)
 
     assert result.ok is False
     assert result.error
@@ -148,13 +150,13 @@ def test_validation_errors_are_recoverable_and_do_not_retry(tmp_path, tool_name:
 
 def test_task_create_validation_error_directs_model_to_existing_tasks(tmp_path) -> None:
     tools = _tools(tmp_path)
-    tools["task_create"].executor(
+    run_tool(tools["task_create"],
         mode="linear",
         expected_revision=0,
         tasks=[{"id": "inspect", "content": "Inspect", "status": "in_progress"}],
     )
 
-    result = tools["task_create"].executor(
+    result = run_tool(tools["task_create"],
         mode="linear",
         expected_revision=1,
         tasks=[{"id": "replacement", "content": "Inspect again", "status": "in_progress"}],

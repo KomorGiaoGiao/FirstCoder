@@ -142,6 +142,23 @@ with backoff, so a single flaky fetch does not error the trial. Without the
 mount the adapter still runs correctly, using a per-container cache that is
 discarded when the container is removed.
 
+### Python runtime for Python-less task images
+
+Some task images contain no Python at all. The adapter can use a read-only,
+Linux x86_64 CPython 3.11 runtime prepared on the host, avoiding apt and other
+network setup inside those containers:
+
+```sh
+.venv/bin/python -m benchmark.harbor.shared.prepare_python_runtime \
+  --output "$HOME/.cache/firstcoder-harbor/python-runtime-linux-amd64"
+```
+
+Pass that directory to `benchmark.harbor.terminal_bench.run_terminal_bench_ab`
+with `--python-runtime`. For a direct `harbor run`, include the mount list from
+`benchmark.harbor.shared.preflight --print-mounts --python-runtime <path>` in
+the command's `--mounts` option. The runtime stays read-only; every trial still
+creates its own FirstCoder virtual environment.
+
 ### Optional wheelhouse
 
 共享 cache 仍需要首次联网下载。若要降低并发 trial 对 PyPI/镜像网络的依赖，可先为

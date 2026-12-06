@@ -1,3 +1,5 @@
+
+from tests.tool_helpers import run_tool
 from firstcoder.mcp.search import (
     MCP_TOOL_SEARCH_LIMIT,
     McpSearchEntry,
@@ -53,7 +55,7 @@ def test_mcp_tool_search_returns_activated_names_without_executing_mcp() -> None
     entries = (_entry("github", "get_issue", "Read one issue."),)
     tool = create_mcp_tool_search(entries)
 
-    result = tool.executor(query="read github issue")
+    result = run_tool(tool, query="read github issue")
 
     assert result.ok is True
     assert result.data["mcp_tool_search"]["activated_tools"] == [
@@ -70,8 +72,8 @@ def test_mcp_tool_search_rejects_blank_query_and_handles_no_match() -> None:
         (_entry("github", "get_issue", "Read one issue."),)
     )
 
-    blank = tool.executor(query="   ")
-    missing = tool.executor(query="calendar event")
+    blank = run_tool(tool, query="   ")
+    missing = run_tool(tool, query="calendar event")
 
     assert blank.ok is False
     assert blank.data["mcp_tool_search"]["activated_tools"] == []

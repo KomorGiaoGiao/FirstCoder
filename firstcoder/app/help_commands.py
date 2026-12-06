@@ -20,6 +20,7 @@ HELP_COMMANDS = [
     ("/skills", "Pick a skill to reference."),
     ("/skill <name>", "Show skill details."),
     ("/context", "Inspect context state."),
+    ("/audit cache [session_id]", "Inspect provider cache usage and prefix changes."),
     ("/compact status", "Show compaction status."),
     ("/compact", "Compact context now."),
     ("/mode", "Show permission mode."),

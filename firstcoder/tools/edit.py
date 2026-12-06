@@ -24,24 +24,24 @@ def create_edit_tool(root: str | Path, *, access: SandboxAccess | None = None) -
         try:
             target = sandbox.resolve_validated(path, expect="file")
         except ValueError as exc:
-            return make_error_result("edit", str(exc))
+            return make_error_result("Edit", str(exc))
         if old == "":
-            return make_error_result("edit", "old 不能为空")
+            return make_error_result("Edit", "old 不能为空")
 
         try:
             text = safe_read_text(target)
         except UnicodeDecodeError:
-            return make_error_result("edit", f"文件不是 UTF-8 文本或无法作为文本读取：{path}")
+            return make_error_result("Edit", f"文件不是 UTF-8 文本或无法作为文本读取：{path}")
 
         count = text.count(old)
         if count == 0:
             return make_error_result(
-                "edit",
-                "没有找到匹配内容。请先用 view 重新读取目标区域，必要时用 grep 定位最新文本后再编辑。",
-                recovery_tools=["view", "grep"],
+                "Edit",
+                "没有找到匹配内容。请先用 Read 重新读取目标区域，必要时用 Grep 定位最新文本后再编辑。",
+                recovery_tools=["Read", "Grep"],
             )
         if count > 1 and not replace_all:
-            return make_error_result("edit", f"匹配内容出现 {count} 次；请提供更精确的 old，或启用 replace_all")
+            return make_error_result("Edit", f"匹配内容出现 {count} 次；请提供更精确的 old，或启用 replace_all")
 
         new_text = text.replace(old, new) if replace_all else text.replace(old, new, 1)
         replacements = count if replace_all else 1
@@ -52,7 +52,7 @@ def create_edit_tool(root: str | Path, *, access: SandboxAccess | None = None) -
         diff, diff_truncated = render_text_diff(relative, text, new_text)
 
         return make_text_result(
-            "edit",
+            "Edit",
             format_change_content(f"已编辑文件：{relative}", diff, no_op=not changed),
             path=relative,
             replacements=replacements,
@@ -62,7 +62,7 @@ def create_edit_tool(root: str | Path, *, access: SandboxAccess | None = None) -
             diff_truncated=diff_truncated,
         )
 
-    tool = tool_from_function(edit)
+    tool = tool_from_function(edit, name="Edit")
     tool.permission = ToolPermissionSpec(
         action=PermissionAction.WRITE_PATH,
         target_arg="path",

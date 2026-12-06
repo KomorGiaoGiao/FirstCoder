@@ -62,6 +62,10 @@ class CurrentSessionState:
     def current_turn(self) -> int:
         return self.session.current_turn
 
+    @property
+    def cache_audit(self):
+        return self.session.cache_audit
+
     def rebuild_view(self) -> SessionView:
         return self.session.rebuild_view()
 

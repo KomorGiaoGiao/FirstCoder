@@ -1,14 +1,14 @@
 """通用异步工具运行时（Phase 1）。
 
 这个模块只负责“把一个同步工具执行放到后台线程里跑，并在完成后产出一条可注入的
-notification”。它刻意不认识 AgentLoop / ToolExecutor / session，只依赖工具层的
+notification”。它刻意不认识 AgentLoop / ToolBatchExecutor / session，只依赖工具层的
 `ToolResult` 和 provider 层的 `ToolDefinition`，这样既能被 executor 调用，也能被
 单元测试独立驱动。
 
 关键协议约束（与 docs/async-subagents-dag-plan.md 对齐）：
 
 - 后台执行不代表“让原始 tool_call 悬空”。原始 `tool_call_id` 必须立刻得到一条
-  占位 `tool_result`（由 ToolExecutor 负责写入）。
+  占位 `tool_result`（由 ToolBatchExecutor 负责写入）。
 - 真正的完成结果稍后作为独立的 `<task_notification>` 用户消息注入，绝不会再产生
   第二条同 id 的 `tool_result`。
 """
@@ -43,18 +43,17 @@ BACKGROUND_CONTROL_ARGS = frozenset({RUN_IN_BACKGROUND_ARG, BACKGROUND_LABEL_ARG
 # worktree 隔离），避免后台任务在没有安全边界时改动主工作区或伪造用户交互。
 DEFAULT_BACKGROUND_TOOL_NAMES = frozenset(
     {
-        "ls",
-        "view",
-        "grep",
-        "glob",
+        "ListDir",
+        "Read",
+        "Grep",
+        "Glob",
         "tree",
         "read_multi",
         "git_status",
         "git_diff",
         "git_log",
         "diagnostics",
-        "shell",
-        "python_exec",
+        "Bash",
         "fetch",
         "web_search",
         "delegate",

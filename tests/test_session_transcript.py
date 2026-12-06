@@ -40,20 +40,20 @@ def test_transcript_builder_summarizes_tool_call_and_omits_tool_result_by_defaul
             provider="fake",
             model="fake-model",
             content="",
-            tool_calls=[ToolCall(id="call_1", name="view", arguments={"path": "README.md"})],
+            tool_calls=[ToolCall(id="call_1", name="Read", arguments={"path": "README.md"})],
             finish_reason="tool_calls",
         )
     )
     writer.append_tool_result(
-        tool_call=ToolCall(id="call_1", name="view", arguments={"path": "README.md"}),
-        result=ToolResult(name="view", ok=True, content="README full content", data={"lines": 1}),
+        tool_call=ToolCall(id="call_1", name="Read", arguments={"path": "README.md"}),
+        result=ToolResult(name="Read", ok=True, content="README full content", data={"lines": 1}),
     )
 
     transcript = TranscriptBuilder(store).build("sess_test")
 
     tool_call = next(entry for entry in transcript.entries if entry.role == "tool_call")
     tool_result = next(entry for entry in transcript.entries if entry.role == "tool")
-    assert tool_call.title == "Tool Call: view"
+    assert tool_call.title == "Tool Call: Read"
     assert '"path": "README.md"' in tool_call.content
     assert tool_result.content == "Status: success\nSummary: tool result omitted for sharing"
     assert "README full content" not in tool_result.content
@@ -64,8 +64,8 @@ def test_transcript_builder_can_include_bounded_tool_results(tmp_path: Path) -> 
     writer = SessionEventWriter(store=store, session_id="sess_test")
     writer.append_session_created(title="tools")
     writer.append_tool_result(
-        tool_call=ToolCall(id="call_1", name="shell", arguments={}),
-        result=ToolResult(name="shell", ok=False, content="line " * 200, error="failed"),
+        tool_call=ToolCall(id="call_1", name="Bash", arguments={}),
+        result=ToolResult(name="Bash", ok=False, content="line " * 200, error="failed"),
     )
 
     transcript = TranscriptBuilder(store).build(
@@ -98,7 +98,7 @@ def test_transcript_builder_uses_archive_placeholder_without_reading_archive_fil
                         "kind": "tool_result",
                         "content": "[Tool result archived]\narchive_id=ar_1\npreview=safe preview",
                         "metadata": {
-                            "tool_name": "shell",
+                            "tool_name": "Bash",
                             "ok": True,
                             "archive_id": "ar_1",
                             "summary": "shell 输出过大，已归档。",

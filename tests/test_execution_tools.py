@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 import sys
 
@@ -9,17 +10,21 @@ from firstcoder.agent.processes import ProcessManager
 from firstcoder.agent.session import create_project_permission_manager
 from firstcoder.permissions.types import PermissionMode
 from firstcoder.tools.diagnostics import create_diagnostics_tool
-from firstcoder.tools.python_exec import create_python_exec_tool
 from firstcoder.tools.shell import create_shell_tool
 from firstcoder.tools import create_builtin_registry
-from firstcoder.tools.permission_registry import PermissionAwareToolRegistry
+from tests.tool_helpers import permissioned_registry
 from firstcoder.utils.subprocess import CommandResult
+
+
+def _python_command(code: str) -> str:
+    argv = [sys.executable, "-c", code]
+    return subprocess.list2cmdline(argv) if sys.platform == "win32" else shlex.join(argv)
 
 
 def test_shell_executes_command_inside_root(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
-    result = registry.execute("shell", {"command": "echo hello"})
+    result = registry.execute("Bash", {"command": "echo hello"})
 
     assert result.ok is True
     assert result.content == "hello"
@@ -30,7 +35,7 @@ def test_shell_executes_command_inside_root(tmp_path):
 def test_shell_returns_error_for_nonzero_exit(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
-    result = registry.execute("shell", {"command": "exit 2"})
+    result = registry.execute("Bash", {"command": "exit 2"})
 
     assert result.ok is False
     assert result.error == "命令退出码为 2"
@@ -51,7 +56,7 @@ def test_shell_nonzero_exit_returns_stdout_and_stderr_to_model(tmp_path, monkeyp
     monkeypatch.setattr("firstcoder.utils.execution_sandbox.run_command", fake_run)
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
-    result = registry.execute("shell", {"command": "compile"})
+    result = registry.execute("Bash", {"command": "compile"})
 
     assert result.ok is False
     assert result.error == "命令退出码为 2"
@@ -62,7 +67,7 @@ def test_shell_nonzero_exit_returns_stdout_and_stderr_to_model(tmp_path, monkeyp
 def test_shell_rejects_cwd_outside_root(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
-    result = registry.execute("shell", {"command": "echo hi", "cwd": ".."})
+    result = registry.execute("Bash", {"command": "echo hi", "cwd": ".."})
 
     assert result.ok is False
     assert "超出项目目录" in result.error
@@ -72,7 +77,7 @@ def test_shell_handles_timeout(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
     command = subprocess.list2cmdline([sys.executable, "-c", "import time; time.sleep(999)"])
 
-    result = registry.execute("shell", {"command": command, "timeout_seconds": 1})
+    result = registry.execute("Bash", {"command": command, "timeout_seconds": 1})
 
     assert result.ok is False
     assert result.error == "命令执行超时"
@@ -93,7 +98,7 @@ def test_shell_timeout_returns_partial_output_to_model(tmp_path, monkeypatch):
     monkeypatch.setattr("firstcoder.utils.execution_sandbox.run_command", fake_run)
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
-    result = registry.execute("shell", {"command": "slow"})
+    result = registry.execute("Bash", {"command": "slow"})
 
     assert result.ok is False
     assert result.error == "命令执行超时"
@@ -105,8 +110,8 @@ def test_shell_timeout_returns_partial_output_to_model(tmp_path, monkeypatch):
 def test_shell_rejects_non_positive_limits(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
-    timeout_result = registry.execute("shell", {"command": "x", "timeout_seconds": 0})
-    output_result = registry.execute("shell", {"command": "x", "max_output_chars": 0})
+    timeout_result = registry.execute("Bash", {"command": "x", "timeout_seconds": 0})
+    output_result = registry.execute("Bash", {"command": "x", "max_output_chars": 0})
 
     assert timeout_result.ok is False
     assert timeout_result.error == "timeout_seconds 必须大于 0"
@@ -118,7 +123,7 @@ def test_shell_truncates_large_stdout(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
     command = subprocess.list2cmdline([sys.executable, "-c", "print('abcdef', end='')"])
 
-    result = registry.execute("shell", {"command": command, "max_output_chars": 3})
+    result = registry.execute("Bash", {"command": command, "max_output_chars": 3})
 
     assert result.ok is True
     assert result.data["stdout"].startswith("ab")
@@ -127,55 +132,25 @@ def test_shell_truncates_large_stdout(tmp_path):
     assert result.data["stdout_truncated"] is True
 
 
-def test_python_exec_executes_code_inside_root(tmp_path):
+def test_shell_runs_python_inside_root(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
-    result = registry.execute("python_exec", {"code": "print(42)"})
+    result = registry.execute("Bash", {"command": _python_command("import os; print(42); print(os.getcwd())")})
 
     assert result.ok is True
-    assert result.content == "42"
+    assert result.data["stdout"].splitlines() == ["42", str(tmp_path.resolve())]
     assert result.data["exit_code"] == 0
 
 
-def test_python_exec_nonzero_exit_returns_stderr_to_model(tmp_path, monkeypatch):
-    def fake_run(*args, **kwargs):
-        return CommandResult(
-            exit_code=1,
-            stdout="",
-            stderr="Traceback: boom\n",
-            stdout_truncated=False,
-            stderr_truncated=False,
-            ok=False,
-        )
-
-    monkeypatch.setattr("firstcoder.utils.execution_sandbox.run_command", fake_run)
-    registry = create_builtin_registry(tmp_path, include_execution_tools=True)
-
-    result = registry.execute("python_exec", {"code": "raise RuntimeError('boom')"})
-
-    assert result.ok is False
-    assert result.error == "Python 退出码为 1"
-    assert "Traceback: boom" in result.content
-
-
-def test_python_exec_rejects_cwd_outside_root(tmp_path):
-    registry = create_builtin_registry(tmp_path, include_execution_tools=True)
-
-    result = registry.execute("python_exec", {"code": "print(1)", "cwd": ".."})
-
-    assert result.ok is False
-    assert "超出项目目录" in result.error
-
-
-def test_python_exec_filters_sensitive_environment(monkeypatch, tmp_path):
+def test_shell_filters_sensitive_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENAI_API_KEY", "secret")
     monkeypatch.setenv("FIRSTCODER_VISIBLE_TEST_FLAG", "visible")
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
     result = registry.execute(
-        "python_exec",
+        "Bash",
         {
-            "code": ("import os; " "print(os.environ.get('OPENAI_API_KEY', '<missing>')); " "print(os.environ.get('FIRSTCODER_VISIBLE_TEST_FLAG', '<missing>'))"),
+            "command": _python_command("import os; print(os.environ.get('OPENAI_API_KEY', '<missing>')); print(os.environ.get('FIRSTCODER_VISIBLE_TEST_FLAG', '<missing>'))"),
         },
     )
 
@@ -194,34 +169,24 @@ def test_execution_tools_accept_explicit_non_sensitive_environment(tmp_path):
         ]
     )
     shell_result = registry.execute(
-        "shell",
+        "Bash",
         {
             "command": shell_command,
             "env": {"FIRSTCODER_TEST_FLAG": "shell-visible"},
-        },
-    )
-    python_result = registry.execute(
-        "python_exec",
-        {
-            "code": "import os; print(os.environ['FIRSTCODER_TEST_FLAG'])",
-            "env": {"FIRSTCODER_TEST_FLAG": "python-visible"},
         },
     )
 
     assert shell_result.ok is True
     assert shell_result.data["stdout"].strip() == "shell-visible"
     assert shell_result.data["env_keys"] == ["FIRSTCODER_TEST_FLAG"]
-    assert python_result.ok is True
-    assert python_result.data["stdout"].strip() == "python-visible"
-    assert python_result.data["env_keys"] == ["FIRSTCODER_TEST_FLAG"]
 
 
 def test_execution_tools_reject_explicit_sensitive_environment(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
 
     for tool_name, arguments in (
-        ("shell", {"command": "echo no", "env": {"OPENAI_API_KEY": "secret"}}),
-        ("python_exec", {"code": "print('no')", "env": {"ACCESS_TOKEN": "secret"}}),
+        ("Bash", {"command": "echo no", "env": {"OPENAI_API_KEY": "secret"}}),
+        ("Bash", {"command": "echo no", "env": {"ACCESS_TOKEN": "secret"}}),
         ("diagnostics", {"env": {"DATABASE_PASSWORD": "secret"}}),
     ):
         result = registry.execute(tool_name, arguments)
@@ -371,7 +336,7 @@ def test_diagnostics_failure_returns_test_output_to_model(monkeypatch, tmp_path)
 def test_diagnostics_requires_permission_confirmation(tmp_path):
     calls = []
     registry = create_builtin_registry(tmp_path)
-    permissioned = PermissionAwareToolRegistry(
+    permissioned = permissioned_registry(
         registry,
         create_project_permission_manager(tmp_path, mode=PermissionMode.STANDARD),
     )
@@ -384,17 +349,16 @@ def test_diagnostics_requires_permission_confirmation(tmp_path):
     assert calls == []
 
 
-def test_python_exec_requires_permission_even_in_aggressive_mode(tmp_path):
-    calls = []
+def test_shell_requires_permission_even_in_aggressive_mode(tmp_path):
     registry = create_builtin_registry(tmp_path, include_execution_tools=True)
-    permissioned = PermissionAwareToolRegistry(
+    permissioned = permissioned_registry(
         registry,
         create_project_permission_manager(tmp_path, mode=PermissionMode.AGGRESSIVE),
     )
 
-    result = permissioned.execute("python_exec", {"code": "__import__('os').system('id')"})
+    result = permissioned.execute("Bash", {"command": "echo changed > should_not_run"})
 
     assert result.ok is True
     assert result.data["requires_user_input"] is True
     assert result.data["permission_request"]["action"] == "execute_shell"
-    assert calls == []
+    assert not (tmp_path / "should_not_run").exists()

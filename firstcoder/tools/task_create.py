@@ -55,7 +55,7 @@ def create_task_create_tool(service: TaskPlanService) -> Tool:
         required=["mode", "expected_revision", "tasks"],
     )
     parameters["additionalProperties"] = False
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="task_create",
             description=(
@@ -66,7 +66,7 @@ def create_task_create_tool(service: TaskPlanService) -> Tool:
             ),
             parameters=parameters,
         ),
-        executor=task_create,
+        function=task_create,
     )
 
 

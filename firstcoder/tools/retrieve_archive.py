@@ -176,7 +176,7 @@ def create_retrieve_archive_tool(
         }
         return make_text_result("retrieve_archive", content, **data)
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="retrieve_archive",
             description=("Retrieve the original content of a compacted tool result from this " "session. Use query for matching line windows or full=true for raw text."),
@@ -198,5 +198,5 @@ def create_retrieve_archive_tool(
                 "additionalProperties": False,
             },
         ),
-        executor=retrieve_archive,
+        function=retrieve_archive,
     )

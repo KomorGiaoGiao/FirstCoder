@@ -82,6 +82,7 @@ def test_resume_service_restores_session_task_plan(tmp_path: Path) -> None:
     [
         ({}, "missing"),
         ({"context_event_schema_version": "v1"}, "v1"),
+        ({"context_event_schema_version": "v2"}, "v2"),
         ({"context_event_schema_version": "future"}, "future"),
     ],
 )
@@ -105,7 +106,7 @@ def test_resume_rejects_unsupported_schema_before_bootstrap_side_effects(
             id="evt_created_later",
             session_id="sess_legacy",
             type="session_created",
-            payload={"context_event_schema_version": "v2"},
+            payload={"context_event_schema_version": "v3"},
         )
     )
     calls: list[str] = []
@@ -131,10 +132,10 @@ def test_resume_rejects_unsupported_schema_before_bootstrap_side_effects(
 
     assert caught.value.session_id == "sess_legacy"
     assert caught.value.actual_version == actual_version
-    assert caught.value.expected_version == "v2"
+    assert caught.value.expected_version == "v3"
     assert "sess_legacy" in str(caught.value)
     assert actual_version in str(caught.value)
-    assert "v2" in str(caught.value)
+    assert "v3" in str(caught.value)
     assert calls == []
 
 
@@ -142,14 +143,14 @@ def test_resume_rejects_future_schema_before_parsing_later_events(tmp_path: Path
     store = JsonlSessionStore(tmp_path / ".firstcoder")
     path = store.sessions_dir / "sess_future.jsonl"
     path.write_text(
-        '{"id":"evt_created","session_id":"sess_future","type":"session_created",' '"payload":{"context_event_schema_version":"v3"}}\n' '{"future_event_shape":true}\n',
+        '{"id":"evt_created","session_id":"sess_future","type":"session_created",' '"payload":{"context_event_schema_version":"v999"}}\n' '{"future_event_shape":true}\n',
         encoding="utf-8",
     )
 
     with pytest.raises(SessionUnsupportedSchemaError) as caught:
         ResumeService(store=store, project_root=tmp_path).resume("sess_future")
 
-    assert caught.value.actual_version == "v3"
+    assert caught.value.actual_version == "v999"
 
 
 @pytest.mark.parametrize(
@@ -178,7 +179,7 @@ def test_schema_validation_rejects_corrupt_json_after_valid_session_created(
     path = store.sessions_dir / "sess_corrupt_tail.jsonl"
     path.write_text(
         '{"id":"evt_created","session_id":"sess_corrupt_tail","type":"session_created",'
-        '"payload":{"context_event_schema_version":"v2"}}\n'
+        '"payload":{"context_event_schema_version":"v3"}}\n'
         "not-json\n",
         encoding="utf-8",
     )
@@ -245,7 +246,7 @@ def test_resume_service_keeps_permission_wrapper_for_project_tools(tmp_path: Pat
     tool_result = result.session.execute_tool_call(
         ToolCall(
             id="call_write",
-            name="write",
+            name="Write",
             arguments={"path": "README.md", "content": "hello"},
         )
     )
@@ -273,7 +274,7 @@ def test_resume_service_restores_pending_permission_confirmation(tmp_path: Path)
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -320,7 +321,7 @@ def test_resume_service_restores_pending_permission_even_after_grant_exists(tmp_
                 tool_calls=[
                     ToolCall(
                         id="call_write",
-                        name="write",
+                        name="Write",
                         arguments={"path": "README.md", "content": "hello"},
                     )
                 ],
@@ -358,7 +359,7 @@ def test_resume_service_has_no_pending_review_after_bypass_write(tmp_path: Path)
     original.set_permission_mode(PermissionMode.BYPASS)
     tool_call = ToolCall(
         id="call_write",
-        name="write",
+        name="Write",
         arguments={"path": "README.md", "content": "hello"},
     )
 

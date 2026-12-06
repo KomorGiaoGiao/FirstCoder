@@ -23,16 +23,16 @@ def create_view_tool(root: str | Path, *, access: SandboxAccess | None = None) -
         try:
             target = sandbox.resolve_validated(path, expect="file")
         except ValueError as exc:
-            return make_error_result("view", str(exc))
+            return make_error_result("Read", str(exc))
         if offset < 0:
-            return make_error_result("view", "offset 不能小于 0")
+            return make_error_result("Read", "offset 不能小于 0")
         if limit <= 0:
-            return make_error_result("view", "limit 必须大于 0")
+            return make_error_result("Read", "limit 必须大于 0")
 
         try:
             lines = safe_read_text(target).splitlines()
         except UnicodeDecodeError:
-            return make_error_result("view", f"文件不是 UTF-8 文本或无法作为文本读取：{path}")
+            return make_error_result("Read", f"文件不是 UTF-8 文本或无法作为文本读取：{path}")
 
         selected = lines[offset : offset + limit]
         start_line = offset + 1 if selected else None
@@ -41,7 +41,7 @@ def create_view_tool(root: str | Path, *, access: SandboxAccess | None = None) -
         truncated = offset + limit < len(lines)
 
         return make_text_result(
-            "view",
+            "Read",
             content or "没有可显示内容。",
             path=sandbox.relative(target),
             start_line=start_line,
@@ -50,4 +50,4 @@ def create_view_tool(root: str | Path, *, access: SandboxAccess | None = None) -
             total_lines=len(lines),
         )
 
-    return with_read_permission(tool_from_function(view), reason="读取文件需要权限检查。")
+    return with_read_permission(tool_from_function(view, name="Read"), reason="读取文件需要权限检查。")

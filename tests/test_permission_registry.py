@@ -7,7 +7,8 @@ from firstcoder.permissions.types import (
     PermissionScopeType,
 )
 from firstcoder.providers.types import ToolDefinition
-from firstcoder.tools.permission_registry import PermissionAwareToolRegistry, permission_request_for_tool
+from tests.tool_helpers import permissioned_registry
+from firstcoder.tools.permission_requests import permission_request_for_tool
 from firstcoder.tools.registry import ToolRegistry
 from firstcoder.tools.types import Tool, ToolPermissionSpec, make_text_result
 
@@ -16,11 +17,11 @@ def _write_tool(calls: list[dict[str, object]] | None = None) -> Tool:
     def executor(path: str, content: str = ""):
         if calls is not None:
             calls.append({"path": path, "content": content})
-        return make_text_result("write", f"wrote {path}")
+        return make_text_result("Write", f"wrote {path}")
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
-            name="write",
+            name="Write",
             description="写文件。",
             parameters={
                 "type": "object",
@@ -28,7 +29,7 @@ def _write_tool(calls: list[dict[str, object]] | None = None) -> Tool:
                 "required": ["path"],
             },
         ),
-        executor=executor,
+        function=executor,
         permission=ToolPermissionSpec(
             action=PermissionAction.WRITE_PATH,
             target_arg="path",
@@ -42,7 +43,7 @@ def _plain_tool(calls: list[str]) -> Tool:
         calls.append(text)
         return make_text_result("echo", text)
 
-    return Tool(
+    return Tool.from_function(
         definition=ToolDefinition(
             name="echo",
             description="回显。",
@@ -52,13 +53,13 @@ def _plain_tool(calls: list[str]) -> Tool:
                 "required": ["text"],
             },
         ),
-        executor=executor,
+        function=executor,
     )
 
 
 def test_permission_aware_registry_keeps_plain_tools_unchanged(tmp_path) -> None:
     calls: list[str] = []
-    registry = PermissionAwareToolRegistry(
+    registry = permissioned_registry(
         ToolRegistry([_plain_tool(calls)]),
         PermissionManager(policy=DefaultPermissionPolicy(tmp_path)),
     )
@@ -72,12 +73,12 @@ def test_permission_aware_registry_keeps_plain_tools_unchanged(tmp_path) -> None
 
 def test_permission_aware_registry_returns_confirmation_without_executing(tmp_path) -> None:
     calls: list[dict[str, object]] = []
-    registry = PermissionAwareToolRegistry(
+    registry = permissioned_registry(
         ToolRegistry([_write_tool(calls)]),
         PermissionManager(policy=DefaultPermissionPolicy(tmp_path)),
     )
 
-    result = registry.execute("write", {"path": "README.md", "content": "hello"})
+    result = registry.execute("Write", {"path": "README.md", "content": "hello"})
 
     assert result.ok is True
     assert result.data["requires_user_input"] is True
@@ -90,12 +91,12 @@ def test_permission_aware_registry_returns_confirmation_without_executing(tmp_pa
 
 def test_permission_aware_registry_returns_denied_result(tmp_path) -> None:
     calls: list[str] = []
-    registry = PermissionAwareToolRegistry(
+    registry = permissioned_registry(
         ToolRegistry(
             [
-                Tool(
+                Tool.from_function(
                     definition=ToolDefinition(name="env", description="读 env。", parameters={}),
-                    executor=lambda key: calls.append(key) or make_text_result("env", key),
+                    function=lambda key: calls.append(key) or make_text_result("env", key),
                     permission=ToolPermissionSpec(action=PermissionAction.READ_ENV, target_arg="key"),
                 )
             ]
@@ -121,12 +122,12 @@ def test_permission_aware_registry_executes_after_matching_grant(tmp_path) -> No
         scope_value=str((tmp_path / "README.md").resolve()),
         created_at="2026-06-04T00:00:00+08:00",
     )
-    registry = PermissionAwareToolRegistry(
+    registry = permissioned_registry(
         ToolRegistry([_write_tool(calls)]),
         PermissionManager(policy=DefaultPermissionPolicy(tmp_path), grants=PermissionGrantStore([grant])),
     )
 
-    result = registry.execute("write", {"path": "README.md", "content": "hello"})
+    result = registry.execute("Write", {"path": "README.md", "content": "hello"})
 
     assert result.ok is True
     assert result.content == "wrote README.md"
@@ -146,12 +147,12 @@ def test_permission_request_for_tool_reports_missing_target_argument() -> None:
 
 def test_permission_aware_registry_missing_target_argument_does_not_execute(tmp_path) -> None:
     calls: list[dict[str, object]] = []
-    registry = PermissionAwareToolRegistry(
+    registry = permissioned_registry(
         ToolRegistry([_write_tool(calls)]),
         PermissionManager(policy=DefaultPermissionPolicy(tmp_path)),
     )
 
-    result = registry.execute("write", {"content": "hello"})
+    result = registry.execute("Write", {"content": "hello"})
 
     assert result.ok is False
     assert "path" in (result.error or "")
@@ -170,9 +171,9 @@ def test_permission_request_id_is_stable_for_argument_order() -> None:
 def test_permission_aware_registry_normalizes_relative_cwd_arg(tmp_path) -> None:
     (tmp_path / "pkg").mkdir()
     calls: list[dict[str, object]] = []
-    tool = Tool(
+    tool = Tool.from_function(
         definition=ToolDefinition(
-            name="shell",
+            name="Bash",
             description="运行命令。",
             parameters={
                 "type": "object",
@@ -180,19 +181,19 @@ def test_permission_aware_registry_normalizes_relative_cwd_arg(tmp_path) -> None
                 "required": ["command"],
             },
         ),
-        executor=lambda command, cwd=".": calls.append({"command": command, "cwd": cwd}) or make_text_result("shell", "ok"),
+        function=lambda command, cwd=".": calls.append({"command": command, "cwd": cwd}) or make_text_result("Bash", "ok"),
         permission=ToolPermissionSpec(
             action=PermissionAction.EXECUTE_SHELL,
             target_arg="command",
             cwd_arg="cwd",
         ),
     )
-    registry = PermissionAwareToolRegistry(
+    registry = permissioned_registry(
         ToolRegistry([tool]),
         PermissionManager(policy=DefaultPermissionPolicy(tmp_path)),
     )
 
-    result = registry.execute("shell", {"command": "pytest", "cwd": "pkg"})
+    result = registry.execute("Bash", {"command": "pytest", "cwd": "pkg"})
 
     assert result.ok is True
     assert result.data["requires_user_input"] is True

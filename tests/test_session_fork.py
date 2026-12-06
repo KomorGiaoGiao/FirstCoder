@@ -14,6 +14,7 @@ from firstcoder.session.fork import ForkSessionService
     [
         ({}, "missing"),
         ({"context_event_schema_version": "v1"}, "v1"),
+        ({"context_event_schema_version": "v2"}, "v2"),
         ({"context_event_schema_version": "future"}, "future"),
     ],
 )
@@ -37,7 +38,7 @@ def test_fork_rejects_unsupported_schema_without_writing_or_copying(
             id="evt_created_later",
             session_id="sess_legacy",
             type="session_created",
-            payload={"context_event_schema_version": "v2"},
+            payload={"context_event_schema_version": "v3"},
         )
     )
     archive = store.root / "archives" / "sess_legacy" / "archive.json"
@@ -61,12 +62,12 @@ def test_fork_rejects_unsupported_schema_without_writing_or_copying(
     after_files = {path.relative_to(store.root): path.read_bytes() for path in store.root.rglob("*") if path.is_file()}
     assert caught.value.session_id == "sess_legacy"
     assert caught.value.actual_version == actual_version
-    assert caught.value.expected_version == "v2"
+    assert caught.value.expected_version == "v3"
     assert before_files == after_files
     assert tool_calls == []
 
 
-def test_fork_accepts_v2_session_and_copies_events_and_archives(tmp_path: Path) -> None:
+def test_fork_accepts_current_session_and_copies_events_and_archives(tmp_path: Path) -> None:
     store = JsonlSessionStore(tmp_path / ".firstcoder")
     writer = SessionEventWriter(store=store, session_id="sess_source")
     writer.append_session_created(title="Source")
@@ -88,7 +89,7 @@ def test_fork_rejects_future_schema_before_parsing_later_events(tmp_path: Path) 
     store = JsonlSessionStore(tmp_path / ".firstcoder")
     path = store.sessions_dir / "sess_future.jsonl"
     path.write_text(
-        '{"id":"evt_created","session_id":"sess_future","type":"session_created",' '"payload":{"context_event_schema_version":"v3"}}\n' '{"future_event_shape":true}\n',
+        '{"id":"evt_created","session_id":"sess_future","type":"session_created",' '"payload":{"context_event_schema_version":"v999"}}\n' '{"future_event_shape":true}\n',
         encoding="utf-8",
     )
     before = path.read_bytes()
@@ -96,6 +97,6 @@ def test_fork_rejects_future_schema_before_parsing_later_events(tmp_path: Path) 
     with pytest.raises(SessionUnsupportedSchemaError) as caught:
         ForkSessionService(store=store, project_root=tmp_path).fork("sess_future")
 
-    assert caught.value.actual_version == "v3"
+    assert caught.value.actual_version == "v999"
     assert path.read_bytes() == before
     assert list(store.sessions_dir.glob("*.jsonl")) == [path]
