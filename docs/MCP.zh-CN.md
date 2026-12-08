@@ -31,6 +31,12 @@ firstcoder mcp add everything npx -y @modelcontextprotocol/server-everything
 # 远程 Streamable HTTP MCP。
 firstcoder mcp add parallel --url https://search.parallel.ai/mcp
 
+# Floo：用 agent 构建并运行生产级 Web 应用（托管、Postgres、认证、定时任务
+# 与文件存储，通过 MCP 管理）。先把 Floo API key 导出为 FLOO_KEY，再添加
+# Floo 的远程 MCP server。
+firstcoder mcp add floo --url https://api.getfloo.com/mcp \
+  --bearer-token-env-var FLOO_KEY
+
 # local 使用环境变量，remote 使用 header；list 永不打印它们的值。
 firstcoder mcp add local-db --env DATABASE_URL='{env:DATABASE_URL}' uvx my-db-mcp
 firstcoder mcp add company --url https://mcp.example.com/mcp \
@@ -68,6 +74,11 @@ timeout_ms = 8000
 type = "remote"
 url = "https://api.githubcopilot.com/mcp/"
 bearer_token_env_var = "GITHUB_PAT_TOKEN"
+
+[mcp.floo]
+type = "remote"
+url = "https://api.getfloo.com/mcp"
+bearer_token_env_var = "FLOO_KEY"
 ```
 
 `local` 以 stdio 启动 server，不经过 shell；配置的环境变量会叠加到宿主环境，

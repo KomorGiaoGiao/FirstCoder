@@ -37,6 +37,12 @@ firstcoder mcp add everything npx -y @modelcontextprotocol/server-everything
 # Remote Streamable HTTP server.
 firstcoder mcp add parallel --url https://search.parallel.ai/mcp
 
+# Floo: build and run production web apps with your agent (hosting, Postgres,
+# auth, scheduled jobs and storage, managed through MCP). Export your Floo
+# API key as FLOO_KEY first, then add Floo's remote MCP server.
+firstcoder mcp add floo --url https://api.getfloo.com/mcp \
+  --bearer-token-env-var FLOO_KEY
+
 # Local variables and remote headers are kept in TOML but never printed by list.
 firstcoder mcp add local-db --env DATABASE_URL='{env:DATABASE_URL}' uvx my-db-mcp
 firstcoder mcp add company --url https://mcp.example.com/mcp \
@@ -76,6 +82,11 @@ timeout_ms = 8000
 type = "remote"
 url = "https://api.githubcopilot.com/mcp/"
 bearer_token_env_var = "GITHUB_PAT_TOKEN"
+
+[mcp.floo]
+type = "remote"
+url = "https://api.getfloo.com/mcp"
+bearer_token_env_var = "FLOO_KEY"
 ```
 
 `local` launches a stdio server without a shell. Its configured environment is
